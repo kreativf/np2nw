@@ -108,7 +108,7 @@ arm/sdraw.s
 ../vram/palettes.c
 ../vram/maketext.c
 ../vram/maketgrp.c
-../vram/makegrph.c
+arm/makegrph.s
 ../vram/scrnbmp.c
 ../fdd/diskdrv.c
 ../fdd/newdisk.c

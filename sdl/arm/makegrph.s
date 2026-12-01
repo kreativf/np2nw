@@ -334,7 +334,12 @@ mg_updclear:		ldr		r12, [r7, r4]
 
 gp_dsync:		.long 	dsync
 gp_vramupdate:	.long 	vramupdate
+.ifdef NP2_IA32
+				@ i386c core: guest memory is the C array mem[]
+gp_vmem:			.long 	mem + VRAM_B
+.else
 gp_vmem:			.long 	i286acore + CPU_SIZE + VRAM_B
+.endif
 gp_gdc:			.long 	gdc - G_MASTER
 gp_gtable0:		.long 	grph_table0
 gp_np2vram:		.long 	np2_vram
