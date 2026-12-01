@@ -642,6 +642,19 @@ void CPUCALL set_cpl(int new_cpl);
 extern const UINT8 iflags[];
 #define	szpcflag	iflags
 extern UINT8 szpflag_w[0x10000];
+/* S/Z/P flags of a 16-bit result. Computed from the 256-byte szpcflag table
+ * (PF only looks at the low byte) instead of the 64 KB szpflag_w table, which
+ * is twice the Cortex-A8 L1 data cache. */
+#define	SZPFLAG_W(v)	szpflag_w_calc((UINT32)(v))
+static INLINE UINT8
+szpflag_w_calc(UINT32 v)
+{
+	UINT8 f = szpcflag[v & 0xff] & P_FLAG;
+	v &= 0xffff;
+	if (v == 0)
+		f |= Z_FLAG;
+	return (UINT8)(f | ((v >> 8) & S_FLAG));
+}
 
 extern UINT8 *reg8_b20[0x100];
 extern UINT8 *reg8_b53[0x100];

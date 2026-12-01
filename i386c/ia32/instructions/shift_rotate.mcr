@@ -314,7 +314,7 @@ do { \
 do { \
 	(d) = (UINT16)(((SINT16)(s)) >> 1); \
 	CPU_OV = 0; \
-	CPU_FLAGL = (UINT8)(szpflag_w[(UINT16)(d)] | A_FLAG | ((s) & 1)); \
+	CPU_FLAGL = (UINT8)(SZPFLAG_W((UINT16)(d)) | A_FLAG | ((s) & 1)); \
 } while (/*CONSTCOND*/ 0)
 
 #define	_DWORD_SAR1(d, s) \
@@ -359,7 +359,7 @@ do { \
 		} \
 		CPU_FLAGL = (UINT8)((s) & 1); /* C_FLAG */ \
 		(s) = (UINT16)(((SINT16)(s)) >> 1); \
-		CPU_FLAGL |= szpflag_w[(UINT16)(s)]; \
+		CPU_FLAGL |= SZPFLAG_W((UINT16)(s)); \
 	} \
 	(d) = (s); \
 } while (/*CONSTCOND*/ 0)
@@ -400,7 +400,7 @@ do { \
 do { \
 	(d) = (s) >> 1; \
 	CPU_OV = (s) & 0x8000; \
-	CPU_FLAGL = (UINT8)(szpflag_w[(UINT16)(d)] | A_FLAG | ((s) & 1)); \
+	CPU_FLAGL = (UINT8)(SZPFLAG_W((UINT16)(d)) | A_FLAG | ((s) & 1)); \
 } while (/*CONSTCOND*/ 0)
 
 #define	_DWORD_SHR1(d, s) \
@@ -443,7 +443,7 @@ do { \
 		} \
 		CPU_FLAGL = (UINT8)((s) & 1); \
 		(s) >>= 1; \
-		CPU_FLAGL |= szpflag_w[(UINT16)(s)]; \
+		CPU_FLAGL |= SZPFLAG_W((UINT16)(s)); \
 	} \
 	(d) = (s); \
 } while (/*CONSTCOND*/ 0)
@@ -482,7 +482,7 @@ do { \
 do { \
 	(d) = (s) << 1; \
 	CPU_OV = ((s) ^ (d)) & 0x8000; \
-	CPU_FLAGL = (UINT8)(szpflag_w[(UINT16)(d)] | A_FLAG | ((d) >> 16)); \
+	CPU_FLAGL = (UINT8)(SZPFLAG_W((UINT16)(d)) | A_FLAG | ((d) >> 16)); \
 } while (/*CONSTCOND*/ 0)
 
 #define	_DWORD_SHL1(d, s) \
@@ -523,7 +523,7 @@ do { \
 		} \
 		(s) <<= (c); \
 		(s) &= 0x1ffff; \
-		CPU_FLAGL = (UINT8)(szpflag_w[(UINT16)(s)] | A_FLAG); \
+		CPU_FLAGL = (UINT8)(SZPFLAG_W((UINT16)(s)) | A_FLAG); \
 		CPU_FLAGL |= (UINT8)((s) >> 16); /* C_FLAG */ \
 	} \
 	(d) = (s); \
@@ -569,7 +569,7 @@ do { \
 		(d) |= (s) << 16; \
 		(d) >>= (c); \
 		(d) &= 0xffff; \
-		CPU_FLAGL |= szpflag_w[(UINT16)(d)] | A_FLAG; \
+		CPU_FLAGL |= SZPFLAG_W((UINT16)(d)) | A_FLAG; \
 	} \
 } while (/*CONSTCOND*/ 0)
 
@@ -608,7 +608,7 @@ do { \
 		(d) = ((d) << 16) | (s); \
 		(d) <<= (c); \
 		(d) >>= 16; \
-		CPU_FLAGL |= szpflag_w[(d)] | A_FLAG; \
+		CPU_FLAGL |= SZPFLAG_W((d)) | A_FLAG; \
 	} \
 } while (/*CONSTCOND*/ 0)
 

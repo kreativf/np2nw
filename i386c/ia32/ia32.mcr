@@ -280,7 +280,7 @@ do { \
 		(r) &= 0x0000ffff; \
 		CPU_FLAGL |= C_FLAG; \
 	} \
-	CPU_FLAGL |= szpflag_w[(UINT16)(r)]; \
+	CPU_FLAGL |= SZPFLAG_W((UINT16)(r)); \
 } while (/*CONSTCOND*/ 0)
 
 #define	_ADD_DWORD(r, d, s) \
@@ -311,7 +311,7 @@ do { \
 do { \
 	(d) |= (s); \
 	CPU_OV = 0; \
-	CPU_FLAGL = szpflag_w[(UINT16)(d)]; \
+	CPU_FLAGL = SZPFLAG_W((UINT16)(d)); \
 } while (/*CONSTCOND*/ 0)
 
 #define	_OR_DWORD(d, s) \
@@ -345,7 +345,7 @@ do { \
 		(r) &= 0x0000ffff; \
 		CPU_FLAGL |= C_FLAG; \
 	} \
-	CPU_FLAGL |= szpflag_w[(UINT16)(r)]; \
+	CPU_FLAGL |= SZPFLAG_W((UINT16)(r)); \
 } while (/*CONSTCOND*/ 0)
 
 #define	_ADC_DWORD(r, d, s) \
@@ -384,7 +384,7 @@ do { \
 		(r) &= 0x0000ffff; \
 		CPU_FLAGL |= C_FLAG; \
 	} \
-	CPU_FLAGL |= szpflag_w[(UINT16)(r)]; \
+	CPU_FLAGL |= SZPFLAG_W((UINT16)(r)); \
 } while (/*CONSTCOND*/ 0)
 
 #define	_DWORD_SBB(r, d, s) \
@@ -416,7 +416,7 @@ do { \
 do { \
 	(d) &= (s); \
 	CPU_OV = 0; \
-	CPU_FLAGL = szpflag_w[(UINT16)(d)]; \
+	CPU_FLAGL = SZPFLAG_W((UINT16)(d)); \
 } while (/*CONSTCOND*/ 0)
 
 #define	_AND_DWORD(d, s) \
@@ -449,7 +449,7 @@ do { \
 		(r) &= 0x0000ffff; \
 		CPU_FLAGL |= C_FLAG; \
 	} \
-	CPU_FLAGL |= szpflag_w[(UINT16)(r)]; \
+	CPU_FLAGL |= SZPFLAG_W((UINT16)(r)); \
 } while (/*CONSTCOND*/ 0)
 
 #define	_DWORD_SUB(r, d, s) \
@@ -480,7 +480,7 @@ do { \
 do { \
 	(d) ^= (s); \
 	CPU_OV = 0; \
-	CPU_FLAGL = szpflag_w[(UINT16)(d)]; \
+	CPU_FLAGL = SZPFLAG_W((UINT16)(d)); \
 } while (/*CONSTCOND*/ 0)
 
 #define	_DWORD_XOR(d, s) \
@@ -513,7 +513,7 @@ do { \
 		(d) &= 0x0000ffff; \
 		CPU_FLAGL |= C_FLAG; \
 	} \
-	CPU_FLAGL |= szpflag_w[(UINT16)(d)]; \
+	CPU_FLAGL |= SZPFLAG_W((UINT16)(d)); \
 } while (/*CONSTCOND*/ 0)
 
 #define	_DWORD_NEG(d, s) \
@@ -613,7 +613,7 @@ do { \
 	CPU_OV = __b & (__b ^ (s)) & 0x8000; \
 	CPU_FLAGL &= C_FLAG; \
 	CPU_FLAGL |= (UINT8)((__b ^ (s)) & A_FLAG); \
-	CPU_FLAGL |= szpflag_w[__b]; \
+	CPU_FLAGL |= SZPFLAG_W(__b); \
 	(s) = __b; \
 } while (/*CONSTCOND*/ 0)
 
@@ -653,7 +653,7 @@ do { \
 	CPU_OV = (s) & (__b ^ (s)) & 0x8000; \
 	CPU_FLAGL &= C_FLAG; \
 	CPU_FLAGL |= (UINT8)((__b ^ (s)) & A_FLAG); \
-	CPU_FLAGL |= szpflag_w[__b]; \
+	CPU_FLAGL |= SZPFLAG_W(__b); \
 	(s) = __b; \
 } while (/*CONSTCOND*/ 0)
 
