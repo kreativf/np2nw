@@ -1,3 +1,8 @@
 CVS
 .dirstamp
 *.o
+obj/
+bin/
+*.gcda
+*.gcno
+build-*.log

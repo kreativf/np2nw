@@ -92,6 +92,10 @@ static void date2bcd(UINT8 *bcd, const _SYSTIME *t) {
 void calendar_initialize(void) {
 
 	timemng_gettime(&cal.dt);
+	if (getenv("NP2_BENCH_FRAMES") != NULL) {	// benchmark: fixed start date
+		cal.dt.year = 2000; cal.dt.month = 1; cal.dt.week = 6; cal.dt.day = 1;
+		cal.dt.hour = 0; cal.dt.minute = 0; cal.dt.second = 0; cal.dt.milli = 0;
+	}
 	cal.steps = 0;
 	cal.realchg = 1;
 }

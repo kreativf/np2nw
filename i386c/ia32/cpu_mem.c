@@ -23,6 +23,7 @@
  * THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+#define IA32_CPU_MEM_NO_FASTPATH	/* this file defines the out-of-line versions */
 #include "compiler.h"
 #include "cpu.h"
 #include "memory.h"

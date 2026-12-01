@@ -1,3 +1,4 @@
+#include	<sys/time.h>
 #include	"compiler.h"
 // #include	<sys/time.h>
 // #include	<signal.h>
@@ -26,6 +27,10 @@ typedef struct {
 static const char app_name[] = "Neko Project II";
 
 static	SCRNMNG		scrnmng;
+
+int		scrnmng_bench_timing;
+double	scrnmng_bench_flip_time;
+UINT	scrnmng_bench_flip_count;
 static	SCRNSTAT	scrnstat;
 static	SCRNSURF	scrnsurf;
 
@@ -213,6 +218,79 @@ const SCRNSURF *scrnmng_surflock(void) {
 	return(&scrnsurf);
 }
 
+/* NetWalker: the i.MX5 display has no hardware cursor plane, so SDL (KMSDRM)
+ * shows no mouse pointer. While the NP2 menu is open, draw a small arrow into
+ * the surface just for the flip and restore the pixels afterwards. */
+static const char *swcursor_shape[] = {
+	"X",
+	"XX",
+	"X.X",
+	"X..X",
+	"X...X",
+	"X....X",
+	"X.....X",
+	"X......X",
+	"X.......X",
+	"X........X",
+	"X.....XXXXX",
+	"X..X..X",
+	"X.X X..X",
+	"XX  X..X",
+	"X    X..X",
+	"     XXXX",
+};
+#define SWCUR_W	11
+#define SWCUR_H	16
+
+static void swcursor_apply(SDL_Surface *surface, int mx, int my, UINT32 *save, int restore) {
+
+	int		x, y, bpp;
+	UINT32	black, white;
+
+	bpp = surface->format->BytesPerPixel;
+	black = SDL_MapRGB(surface->format, 0, 0, 0);
+	white = SDL_MapRGB(surface->format, 255, 255, 255);
+	for (y=0; y<SWCUR_H; y++) {
+		const char *l = swcursor_shape[y];
+		BYTE *row;
+		if ((my + y < 0) || (my + y >= surface->h)) continue;
+		row = (BYTE *)surface->pixels + (my + y) * surface->pitch;
+		for (x=0; l[x]; x++) {
+			BYTE *px;
+			UINT32 *sv = save + y * SWCUR_W + x;
+			UINT32 c = (l[x] == 'X') ? black : white;
+			if ((l[x] == ' ') || (mx + x < 0) || (mx + x >= surface->w)) continue;
+			px = row + (mx + x) * bpp;
+			if (bpp == 2) {
+				if (restore) *(UINT16 *)px = (UINT16)*sv;
+				else { *sv = *(UINT16 *)px; *(UINT16 *)px = (UINT16)c; }
+			}
+			else if (bpp == 4) {
+				if (restore) *(UINT32 *)px = *sv;
+				else { *sv = *(UINT32 *)px; *(UINT32 *)px = c; }
+			}
+		}
+	}
+}
+
+static void menu_flip(SDL_Surface *surface) {
+
+	UINT32	save[SWCUR_W * SWCUR_H];
+	int		mx, my;
+
+	if ((menuvram == NULL) || (SDL_LockSurface(surface) < 0)) {
+		SDL_Flip(surface);
+		return;
+	}
+	SDL_GetMouseState(&mx, &my);
+	swcursor_apply(surface, mx, my, save, 0);
+	SDL_UnlockSurface(surface);
+	SDL_Flip(surface);
+	if (SDL_LockSurface(surface) < 0) return;
+	swcursor_apply(surface, mx, my, save, 1);
+	SDL_UnlockSurface(surface);
+}
+
 static void draw_onmenu(void) {
 
 	RECT_T		rt;
@@ -311,7 +389,7 @@ const BYTE		*a;
 	}
 	SDL_UnlockSurface(surface);
 	mousemng_showcursor();
-	SDL_Flip(surface);
+	menu_flip(surface);
 }
 
 void scrnmng_surfunlock(const SCRNSURF *surf) {
@@ -324,7 +402,17 @@ void scrnmng_surfunlock(const SCRNSURF *surf) {
 				surface = scrnmng.surface;
 				scrnmng.surface = NULL;
 				SDL_UnlockSurface(surface);
-				SDL_Flip(surface);
+				if (scrnmng_bench_timing) {		// benchmark (NP2_BENCH_FRAMES): time spent presenting
+					struct timeval a, b;
+					gettimeofday(&a, NULL);
+					SDL_Flip(surface);
+					gettimeofday(&b, NULL);
+					scrnmng_bench_flip_time += (b.tv_sec - a.tv_sec) + (b.tv_usec - a.tv_usec) / 1000000.0;
+					scrnmng_bench_flip_count++;
+				}
+				else {
+					SDL_Flip(surface);
+				}
 			}
 		}
 		else {
@@ -372,7 +460,7 @@ void scrnmng_updatecursor(void) {
 	if (surface == NULL) {
 		return;
 	}
-	SDL_Flip(surface);
+	menu_flip(surface);
 }
 
 void scrnmng_menudraw(const RECT_T *rct) {
@@ -496,6 +584,6 @@ const BYTE		*q;
 	}
 	SDL_UnlockSurface(surface);
 	mousemng_showcursor();
-	SDL_Flip(surface);
+	menu_flip(surface);
 }
 

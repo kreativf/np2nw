@@ -7,6 +7,7 @@
 #include	"menubase.h"
 #include	"sysmenu.h"
 #include	"mousemng.h"
+#include	"scrnmng.h"
 
 
 	BOOL	task_avail;
@@ -40,8 +41,10 @@ void taskmng_rol(void) {
 		case SDL_MOUSEMOTION:
 			if (menuvram == NULL)
 				mousemng_onmove(&e.motion);
-			else
+			else {
 				menubase_moving(e.motion.x, e.motion.y, 0);
+				scrnmng_updatecursor();	/* NetWalker: redraw the software pointer */
+			}
 			break;
 
 		case SDL_MOUSEBUTTONUP:
@@ -73,7 +76,11 @@ void taskmng_rol(void) {
 			break;
 
 		case SDL_KEYDOWN:
-			if (e.key.keysym.sym == SDLK_F11) {
+			if ((e.key.keysym.sym == SDLK_F11) && (e.key.keysym.mod & KMOD_CTRL)) {
+				/* NetWalker: Ctrl+F11 = quit (np2.cfg is saved as with menu Exit) */
+				taskmng_exit();
+			}
+			else if (e.key.keysym.sym == SDLK_F11) {
 				if (menuvram == NULL) {
 					sysmenu_menuopen(0, 0, 0);
 				}

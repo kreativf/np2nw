@@ -1,0 +1,5 @@
+#!/bin/sh
+# sdl-config replacement for cross builds: SYSROOT = root of the target system
+: "${SYSROOT:?set SYSROOT to the target root filesystem}"
+export PKG_CONFIG_SYSROOT_DIR="$SYSROOT" PKG_CONFIG_LIBDIR="$SYSROOT/usr/lib/pkgconfig:$SYSROOT/usr/share/pkgconfig"
+case "$1" in --cflags) exec pkg-config --cflags sdl ;; --libs) exec pkg-config --libs sdl ;; esac

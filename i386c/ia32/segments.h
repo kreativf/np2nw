@@ -154,7 +154,7 @@ void CPUCALL load_descriptor(descriptor_t *sdp, UINT32 addr);
 
 void CPUCALL load_segreg(int idx, UINT16 selector, UINT16 *sregp, descriptor_t *sdp, int exc);
 #define	LOAD_SEGREG1(idx, selector, e) \
-	load_segreg(idx, selector, &CPU_REGS_SREG(idx), &CPU_STAT_SREG(idx), e)
+	load_segreg_inline(idx, selector, &CPU_REGS_SREG(idx), &CPU_STAT_SREG(idx), e)
 #define	LOAD_SEGREG(idx, selector) \
 	LOAD_SEGREG1((idx), (selector), GP_EXCEPTION)
 void CPUCALL load_ss(UINT16 selector, const descriptor_t *sdp, int cpl);

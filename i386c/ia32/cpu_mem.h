@@ -74,6 +74,129 @@ UINT16 MEMCALL cpu_codefetch_w(UINT32 offset);
 UINT32 MEMCALL cpu_codefetch_d(UINT32 offset);
 
 /*
+ * code fetch fast path (inline): plain RAM below CPU_MEMREADMAX (conventional
+ * memory, read directly as memp_read*() does) or extended memory above
+ * USE_HIMEM, when no paging translation is needed. Everything else (paging,
+ * memory mapped devices/ROM, limit violations) goes to the out-of-line
+ * functions, so the semantics are those of cpu_codefetch*() exactly.
+ */
+#if defined(__GNUC__)
+#define	CPU_MEM_INLINE	STATIC_INLINE __attribute__((always_inline))
+#else
+#define	CPU_MEM_INLINE	STATIC_INLINE
+#endif
+
+CPU_MEM_INLINE const UINT8 *
+cpu_codefetch_ptr(UINT32 offset, UINT len)
+{
+	UINT32 addr;
+
+	addr = CPU_STAT_CS_BASE + offset;
+	if (CPU_STAT_PM) {
+		if (CPU_STAT_PAGING || (offset > CPU_STAT_CS_LIMIT - (len - 1)))
+			return NULL;
+	}
+	if (addr < CPU_MEMREADMAX - (len - 1))
+		return mem + addr;
+	addr &= CPU_ADRSMASK;
+	if ((addr >= USE_HIMEM) && (addr < CPU_EXTLIMIT16 - (len - 1)))
+		return CPU_EXTMEMBASE + addr;
+	return NULL;
+}
+
+CPU_MEM_INLINE UINT8
+cpu_codefetch_fast(UINT32 offset)
+{
+	const UINT8 *p = cpu_codefetch_ptr(offset, 1);
+	if (p)
+		return *p;
+	return cpu_codefetch(offset);
+}
+
+CPU_MEM_INLINE UINT16
+cpu_codefetch_w_fast(UINT32 offset)
+{
+	const UINT8 *p = cpu_codefetch_ptr(offset, 2);
+	if (p)
+		return LOADINTELWORD(p);
+	return cpu_codefetch_w(offset);
+}
+
+CPU_MEM_INLINE UINT32
+cpu_codefetch_d_fast(UINT32 offset)
+{
+	const UINT8 *p = cpu_codefetch_ptr(offset, 4);
+	if (p)
+		return LOADINTELDWORD(p);
+	return cpu_codefetch_d(offset);
+}
+
+/*
+ * data access fast path (inline) for real mode: same as the out-of-line
+ * functions, which in real mode go straight to memp_read*()/memp_write*()
+ * whose first case is plain RAM below CPU_MEMREADMAX/CPU_MEMWRITEMAX.
+ */
+#if !defined(IA32_CPU_MEM_NO_FASTPATH)
+#define	CPU_VMEM_FAST_RW(width, valtype, len, LOAD, STORE) \
+CPU_MEM_INLINE valtype \
+cpu_vmemoryread_##width##_fast(int idx, UINT32 offset) \
+{ \
+	if (!CPU_STAT_PM) { \
+		UINT32 addr = CPU_STAT_SREGBASE(idx) + offset; \
+		if (addr < CPU_MEMREADMAX - ((len) - 1)) \
+			return LOAD(mem + addr); \
+	} \
+	return cpu_vmemoryread_##width(idx, offset); \
+} \
+CPU_MEM_INLINE void \
+cpu_vmemorywrite_##width##_fast(int idx, UINT32 offset, valtype value) \
+{ \
+	if (!CPU_STAT_PM) { \
+		UINT32 addr = CPU_STAT_SREGBASE(idx) + offset; \
+		if (addr < CPU_MEMWRITEMAX - ((len) - 1)) { \
+			STORE(mem + addr, value); \
+			return; \
+		} \
+	} \
+	cpu_vmemorywrite_##width(idx, offset, value); \
+} \
+CPU_MEM_INLINE UINT32 \
+cpu_vmemory_RMW_##width##_fast(int idx, UINT32 offset, UINT32 (CPUCALL *func)(UINT32, void *), void *arg) \
+{ \
+	if (!CPU_STAT_PM) { \
+		UINT32 addr = CPU_STAT_SREGBASE(idx) + offset; \
+		if (addr < CPU_MEMWRITEMAX - ((len) - 1)) { \
+			valtype value = LOAD(mem + addr); \
+			UINT32 result = (*func)(value, arg); \
+			STORE(mem + addr, (valtype)result); \
+			return value; \
+		} \
+	} \
+	return cpu_vmemory_RMW_##width(idx, offset, func, arg); \
+}
+
+#define	CPU_VMEM_LOAD8(p)	(*(p))
+#define	CPU_VMEM_STORE8(p, v)	(*(p) = (UINT8)(v))
+CPU_VMEM_FAST_RW(b, UINT8, 1, CPU_VMEM_LOAD8, CPU_VMEM_STORE8)
+CPU_VMEM_FAST_RW(w, UINT16, 2, LOADINTELWORD, STOREINTELWORD)
+CPU_VMEM_FAST_RW(d, UINT32, 4, LOADINTELDWORD, STOREINTELDWORD)
+
+#undef	cpu_vmemorywrite
+#undef	cpu_vmemoryread
+#define	cpu_vmemoryread(i,o)		cpu_vmemoryread_b_fast(i,o)
+#define	cpu_vmemoryread_b(i,o)		cpu_vmemoryread_b_fast(i,o)
+#define	cpu_vmemoryread_w(i,o)		cpu_vmemoryread_w_fast(i,o)
+#define	cpu_vmemoryread_d(i,o)		cpu_vmemoryread_d_fast(i,o)
+#define	cpu_vmemorywrite(i,o,v)		cpu_vmemorywrite_b_fast(i,o,v)
+#define	cpu_vmemorywrite_b(i,o,v)	cpu_vmemorywrite_b_fast(i,o,v)
+#define	cpu_vmemorywrite_w(i,o,v)	cpu_vmemorywrite_w_fast(i,o,v)
+#define	cpu_vmemorywrite_d(i,o,v)	cpu_vmemorywrite_d_fast(i,o,v)
+#define	cpu_vmemory_RMW_b(i,o,f,a)	cpu_vmemory_RMW_b_fast(i,o,f,a)
+#define	cpu_vmemory_RMW_w(i,o,f,a)	cpu_vmemory_RMW_w_fast(i,o,f,a)
+#define	cpu_vmemory_RMW_d(i,o,f,a)	cpu_vmemory_RMW_d_fast(i,o,f,a)
+#endif	/* !IA32_CPU_MEM_NO_FASTPATH */
+
+/*
  * additional physical address function
  */
 UINT64 MEMCALL cpu_memoryread_q(UINT32 paddr);

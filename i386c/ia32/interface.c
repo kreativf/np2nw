@@ -108,7 +108,7 @@ ia32(void)
 {
 	int rv;
 
-	rv = sigsetjmp(exec_1step_jmpbuf, 1);
+	rv = sigsetjmp(exec_1step_jmpbuf, 0);	/* no signal mask save: avoids a sigprocmask syscall per call */
 	switch (rv) {
 	case 0:
 		break;
@@ -141,9 +141,7 @@ ia32(void)
 			dmax86();
 		} while (CPU_REMCLOCK > 0);
 	} else {
-		do {
-			exec_1step();
-		} while (CPU_REMCLOCK > 0);
+		exec_allstep();
 	}
 }
 
@@ -152,7 +150,7 @@ ia32_step(void)
 {
 	int rv;
 
-	rv = sigsetjmp(exec_1step_jmpbuf, 1);
+	rv = sigsetjmp(exec_1step_jmpbuf, 0);	/* no signal mask save: avoids a sigprocmask syscall per call */
 	switch (rv) {
 	case 0:
 		break;

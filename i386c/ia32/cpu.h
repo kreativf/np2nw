@@ -621,6 +621,7 @@ void ia32_step(void);
 void CPUCALL ia32_interrupt(int vect, int soft);
 
 void exec_1step(void);
+void exec_allstep(void);
 #define	INST_PREFIX	(1 << 0)
 #define	INST_STRING	(1 << 1)
 #define	REP_CHECKZF	(1 << 7)
@@ -780,6 +781,41 @@ char *cpu_disasm2str(UINT32 eip);
 #ifdef __cplusplus
 }
 #endif
+
+/*
+ * segment register load: real mode fast path (inline). Produces the same
+ * descriptor as segdesc_set_default() in segments.c; everything else
+ * (protected mode, vm86) goes through load_segreg().
+ */
+#if defined(__GNUC__)
+static INLINE __attribute__((always_inline)) void
+#else
+static INLINE void
+#endif
+load_segreg_inline(int idx, UINT16 selector, UINT16 *sregp, descriptor_t *sdp, int exc)
+{
+
+	if (!CPU_STAT_PM && !CPU_STAT_VM86) {
+		*sregp = selector;
+		sdp->u.seg.segbase = (UINT32)selector << 4;
+		sdp->u.seg.limit = 0xffff;
+		sdp->u.seg.c = (idx == CPU_CS_INDEX) ? 1 : 0;
+		sdp->u.seg.g = 0;
+		sdp->u.seg.wr = 1;
+		sdp->u.seg.ec = 0;
+		sdp->valid = 1;
+		sdp->p = 1;
+		sdp->type = (CPU_SEGDESC_TYPE_WR << CPU_DESC_H_TYPE_SHIFT)
+		            | ((idx == CPU_CS_INDEX) ? CPU_SEGDESC_H_D_C : 0);
+		sdp->dpl = 0;
+		sdp->rpl = 0;
+		sdp->s = 1;
+		sdp->d = 0;
+		sdp->flag = CPU_DESC_FLAG_READABLE|CPU_DESC_FLAG_WRITABLE;
+		return;
+	}
+	load_segreg(idx, selector, sregp, sdp, exc);
+}
 
 #include "cpu_io.h"
 #include "cpu_mem.h"

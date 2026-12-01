@@ -60,11 +60,16 @@ CPU_REGS cpu_debug_rep_regs;
 #endif
 
 
-void
-exec_1step(void)
+#if defined(__GNUC__)
+static INLINE __attribute__((always_inline)) void
+#else
+static INLINE void
+#endif
+exec_1step_body(void)
 {
 	int prefix;
 	UINT32 op;
+	UINT info = 0;
 
 	CPU_PREV_EIP = CPU_EIP;
 	CPU_STATSAVE.cpu_inst = CPU_STATSAVE.cpu_inst_default;
@@ -122,7 +127,8 @@ exec_1step(void)
 #endif
 
 		/* prefix */
-		if (insttable_info[op] & INST_PREFIX) {
+		info = insttable_info[op];
+		if (info & INST_PREFIX) {
 			(*insttable_1byte[0][op])();
 			continue;
 		}
@@ -143,7 +149,7 @@ exec_1step(void)
 #endif
 
 	/* normal / rep, but not use */
-	if (!(insttable_info[op] & INST_STRING) || !CPU_INST_REPUSE) {
+	if (!(info & INST_STRING) || !CPU_INST_REPUSE) {
 #if defined(DEBUG)
 		cpu_debug_rep_cont = 0;
 #endif
@@ -258,4 +264,22 @@ exec_1step(void)
 			}
 		}
 	}
+}
+
+void
+exec_1step(void)
+{
+
+	exec_1step_body();
+}
+
+/* run instructions until the clock is used up (the common case of ia32()),
+ * with the decoder inlined into the loop */
+void
+exec_allstep(void)
+{
+
+	do {
+		exec_1step_body();
+	} while (CPU_REMCLOCK > 0);
 }
