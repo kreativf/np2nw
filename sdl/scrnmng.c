@@ -405,7 +405,9 @@ void scrnmng_surfunlock(const SCRNSURF *surf) {
 				if (scrnmng_bench_timing) {		// benchmark (NP2_BENCH_FRAMES): time spent presenting
 					struct timeval a, b;
 					gettimeofday(&a, NULL);
-					SDL_Flip(surface);
+					if (scrnmng_bench_timing != 2) {	// 2: NP2_BENCH_NOFLIP, measure drawing only
+						SDL_Flip(surface);
+					}
 					gettimeofday(&b, NULL);
 					scrnmng_bench_flip_time += (b.tv_sec - a.tv_sec) + (b.tv_usec - a.tv_usec) / 1000000.0;
 					scrnmng_bench_flip_count++;

@@ -142,6 +142,7 @@ static void processwait(UINT cnt) {
 #include	<ucontext.h>
 #include	"scrnbmp.h"
 
+//  NP2_BENCH_NOFLIP=1    draw into the SDL surface but do not present it (SDL_Flip)
 //  NP2_BENCH_PROF=file   SIGPROF PC sampler (1 kHz CPU time) -> "offset count" lines,
 //                        offsets relative to __executable_start (symbolize with addr2line)
 #define	BENCH_PROF_MAX	65536
@@ -402,7 +403,7 @@ static void bench_run(UINT frames) {
 			printf("NP2_BENCH: statsave_load(%s) failed\n", e);
 		}
 	}
-	scrnmng_bench_timing = 1;
+	scrnmng_bench_timing = (getenv("NP2_BENCH_NOFLIP") != NULL) ? 2 : 1;
 	t0 = bench_now();
 	if (start == 0) ts = t0;
 	for (f=0; f<frames; f++) {
