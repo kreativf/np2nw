@@ -189,6 +189,9 @@ const GDCVECT	*vect;
 	textw = LOADINTELWORD(gdc.s.para + GDC_TEXTW);
 	ope = gdc.s.para[GDC_WRITE];
 
+	if (!(vect->ope & 0x78)) {		// no figure: a single dot
+		gdcsub_vectp(csrw, textw, ope);
+	}
 	if (vect->ope & 0x08) {
 		gdcsub_vectl(csrw, vect, textw, ope);
 	}
