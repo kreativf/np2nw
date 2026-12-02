@@ -6,6 +6,7 @@
 #include	"iocore.h"
 #include	"bios.h"
 #include	"biosmem.h"
+#include	"ideio.h"
 #include	"sxsibios.h"
 #include	"lio.h"
 #include	"vram.h"
@@ -174,6 +175,9 @@ static void bios_reinitbyswitch(void) {
 		mem[MEMB_SYS_TYPE] |= 0x80;		// IDE
 		CPU_AX = 0x8300;
 		sasibios_operate();
+#if defined(SUPPORT_IDEIO)
+		ideio_biosset();
+#endif
 	}
 }
 

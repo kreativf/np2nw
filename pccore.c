@@ -17,6 +17,7 @@
 #include	"iocore.h"
 #include	"gdc_sub.h"
 #include	"cbuscore.h"
+#include	"ideio.h"
 #include	"pc9861k.h"
 #include	"mpu98ii.h"
 #include	"amd98.h"
@@ -155,13 +156,6 @@ static void pccore_set(const NP2CFG *pConfig)
 	if (pConfig->dipsw[1] & 0x20)
 	{
 		pccore.hddif |= PCHDD_IDE;
-#if defined(SUPPORT_IDEIO)
-		sxsi_setdevtype(0x02, SXSIDEV_CDROM);
-#endif
-	}
-	else
-	{
-		sxsi_setdevtype(0x02, SXSIDEV_NC);
 	}
 
 	// 拡張メモリ
@@ -370,6 +364,11 @@ void pccore_reset(void) {
 
 	// HDDセット
 	diskdrv_hddbind();
+#if defined(SUPPORT_IDEIO)
+	if (ideio_hascd()) {
+		pccore.hddif |= PCHDD_IDE;
+	}
+#endif
 	// SASI/IDEどっち？
 #if defined(SUPPORT_SASI)
 	if (sxsi_issasi()) {
@@ -424,10 +423,6 @@ void pccore_reset(void) {
 
 	timing_reset();
 	soundmng_play();
-
-#if 0 && defined(SUPPORT_IDEIO)	// Test!
-	sxsi_devopen(0x02, OEMTEXT("e:\\pn\\pn.iso"));
-#endif
 }
 
 static void drawscreen(void) {

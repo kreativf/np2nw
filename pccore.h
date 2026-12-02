@@ -111,6 +111,9 @@ typedef struct {
 	OEMCHAR	fontfile[MAX_PATH];
 	OEMCHAR	biospath[MAX_PATH];
 	OEMCHAR	hdrvroot[MAX_PATH];
+#if defined(SUPPORT_IDEIO)
+	OEMCHAR	cdfile[MAX_PATH];
+#endif
 } NP2CFG;
 
 typedef struct {

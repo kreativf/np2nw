@@ -12,7 +12,6 @@
 #include	"atapicmd.h"
 #include	"sxsi.h"
 #include	"sound.h"
-#include	"idebios.res"
 
 
 	IDEIO	ideio;
@@ -137,6 +136,7 @@ static BRESULT setidentify(IDEDRV drv) {
 	drv->buftc = IDETC_TRANSFEREND;
 	drv->bufpos = 0;
 	drv->bufsize = 512;
+	drv->bufend = 512;
 	return(SUCCESS);
 }
 
@@ -174,20 +174,6 @@ static void drvreset(IDEDRV drv) {
 		drv->status = IDESTAT_DRDY;
 	}
 }
-
-static void panic(const char *str, ...) {
-
-	char	buf[2048];
-	va_list	ap;
-
-	va_start(ap, str);
-	vsnprintf(buf, sizeof(buf), str, ap);
-	va_end(ap);
-
-	msgbox("ide_panic", buf);
-	exit(1);
-}
-
 
 // ----
 
@@ -256,6 +242,7 @@ static void readsec(IDEDRV drv) {
 	drv->buftc = IDETC_TRANSFEREND;
 	drv->bufpos = 0;
 	drv->bufsize = 512;
+	drv->bufend = 512;
 
 	if ((drv->mulcnt & (drv->multhr - 1)) == 0) {
 		drv->status = IDESTAT_DRDY | IDESTAT_DSC | IDESTAT_DRQ;
@@ -279,6 +266,7 @@ static void writesec(IDEDRV drv) {
 	drv->buftc = IDETC_TRANSFEREND;
 	drv->bufpos = 0;
 	drv->bufsize = 512;
+	drv->bufend = 512;
 
 	if ((drv->mulcnt & (drv->multhr - 1)) == 0) {
 		drv->status = IDESTAT_DRDY | IDESTAT_DSC | IDESTAT_DRQ;
@@ -529,10 +517,12 @@ static void IOOUTCALL ideio_o64e(UINT port, REG8 dat) {
 				drv->sc &= ~(IDEINTR_REL | IDEINTR_IO);
 				drv->sc |= IDEINTR_CD;
 				drv->status &= ~(IDESTAT_BSY | IDESTAT_DMRD | IDESTAT_SERV | IDESTAT_CHK);
-				drv->status |= IDESTAT_DRQ;
+				drv->status |= IDESTAT_DRDY | IDESTAT_DSC | IDESTAT_DRQ;
 				drv->error = 0;
+				drv->limit = drv->cy;
 				drv->bufpos = 0;
 				drv->bufsize = 12;
+				drv->bufend = 12;
 				drv->bufdir = IDEDIR_OUT;
 				drv->buftc = IDETC_TRANSFEREND;
 				break;
@@ -617,6 +607,9 @@ static void IOOUTCALL ideio_o64e(UINT port, REG8 dat) {
 				setintr(drv);
 			}
 			else {
+				if (drv->device == IDETYPE_CDROM) {
+					drvreset(drv);		// tell that this is an ATAPI device
+				}
 				cmdabort(drv);
 			}
 			break;
@@ -626,8 +619,23 @@ static void IOOUTCALL ideio_o64e(UINT port, REG8 dat) {
 			cmdabort(drv);
 			break;
 
+		case 0xe0:		// standby immediate
+		case 0xe1:		// idle immediate
+			drv->status = IDESTAT_DRDY | IDESTAT_DSC;
+			drv->error = 0;
+			setintr(drv);
+			break;
+
+		case 0xe5:		// check power mode
+			drv->sc = 0xff;
+			drv->status = IDESTAT_DRDY | IDESTAT_DSC;
+			drv->error = 0;
+			setintr(drv);
+			break;
+
 		default:
-			panic("ideio: unknown command %.2x", dat);
+			TRACEOUT(("ideio: unknown command %.2x", dat));
+			cmdabort(drv);
 			break;
 	}
 	(void)port;
@@ -859,6 +867,10 @@ void IOOUTCALL ideio_w16(UINT port, REG16 value) {
 					break;
 
 				case 0xa0:
+					if (drv->buftc == IDETC_ATAPISELECT) {
+						atapi_modeselect(drv);
+						break;
+					}
 					TRACEOUT(("ideio: execute atapi packet command"));
 					atapicmd_a0(drv);
 					break;
@@ -887,7 +899,7 @@ REG16 IOINPCALL ideio_r16(UINT port) {
 		TRACEOUT(("ide-data recv %.4x (%.4x) [%.4x:%.8x]",
 										ret, drv->bufpos, CPU_CS, CPU_EIP));
 		drv->bufpos += 2;
-		if (drv->bufpos >= drv->bufsize) {
+		if (drv->bufpos >= drv->bufend) {
 			drv->status &= ~IDESTAT_DRQ;
 			switch(drv->cmd) {
 				case 0x20:
@@ -901,13 +913,17 @@ REG16 IOINPCALL ideio_r16(UINT port) {
 					break;
 
 				case 0xa0:
+					if (drv->bufend < drv->bufsize) {
+						atapi_nextdata(drv);
+						break;
+					}
 					if (drv->buftc == IDETC_ATAPIREAD) {
 						atapi_dataread(drv);
 						break;
 					}
 					drv->sc = IDEINTR_IO | IDEINTR_CD;
 					drv->status &= ~(IDESTAT_BSY | IDESTAT_SERV | IDESTAT_CHK);
-					drv->status |= IDESTAT_DRDY;
+					drv->status |= IDESTAT_DRDY | IDESTAT_DSC;
 					drv->error = 0;
 					setintr(drv);
 					break;
@@ -917,17 +933,50 @@ REG16 IOINPCALL ideio_r16(UINT port) {
 	return(ret);
 }
 
+// The data port is 16 bits wide. iocore splits a word into two byte accesses;
+// handling them here keeps IDE out of the (hot) iocore_inp16/out16
+static void IOOUTCALL ideio_o640(UINT port, REG8 dat) {
+
+	ideio.dataport = (UINT8)dat;
+	(void)port;
+}
+
+static void IOOUTCALL ideio_o641(UINT port, REG8 dat) {
+
+	ideio_w16(0x0640, ideio.dataport | (dat << 8));
+	(void)port;
+}
+
+static REG8 IOINPCALL ideio_i640(UINT port) {
+
+	REG16	ret;
+
+	ret = ideio_r16(port);
+	ideio.dataport = (UINT8)(ret >> 8);
+	return(ret & 0xff);
+}
+
+static REG8 IOINPCALL ideio_i641(UINT port) {
+
+	(void)port;
+	return(ideio.dataport);
+}
+
 
 // ----
 
-#if 1
+#if !defined(DISABLE_SOUND)
+// adds the CD sound to the mix. 44100Hz -> the output rate: every output
+// sample is the average of the CD samples it stands for
 static BRESULT SOUNDCALL playdevaudio(IDEDRV drv, SINT32 *pcm, UINT count) {
 
 	SXSIDEV	sxsi;
-	UINT	r;
+	CDTRK	trk;
+	UINT	rate;
+	UINT	n;
 const UINT8	*ptr;
-	SINT	sampl;
-	SINT	sampr;
+	SINT32	l;
+	SINT32	r;
 
 	sxsi = sxsi_getptr(drv->sxsidrv);
 	if ((sxsi == NULL) || (sxsi->devtype != SXSIDEV_CDROM) ||
@@ -935,59 +984,101 @@ const UINT8	*ptr;
 		drv->daflag = 0x14;
 		return(FAILURE);
 	}
-	while(count) {
-		r = min(count, drv->dabufrem);
-		if (r) {
-			count -= r;
-			ptr = drv->dabuf + 2352 - (drv->dabufrem * 4);
-			drv->dabufrem -= r;
-			do {
-				sampl = ((SINT8)ptr[1] << 8) + ptr[0];
-				sampr = ((SINT8)ptr[3] << 8) + ptr[2];
-				pcm[0] += sampl;
-				pcm[1] += sampr;
-				ptr += 4;
-				pcm += 2;
-			} while(--r);
+	rate = soundcfg.rate;
+	while(count--) {
+		l = 0;
+		r = 0;
+		n = 0;
+		drv->daacc += 44100;
+		while(drv->daacc >= rate) {
+			drv->daacc -= rate;
+			if (drv->dabufrem == 0) {
+				if (drv->dalength == 0) {
+					drv->daflag = 0x13;
+					return(FAILURE);
+				}
+				trk = sxsicd_findtrk(sxsi, drv->dacurpos);
+				if ((trk == NULL) || (trk->type != CDTRK_AUDIO) ||
+					(sxsicd_readraw(sxsi, drv->dacurpos, drv->dabuf)
+																!= SUCCESS)) {
+					drv->daflag = 0x14;
+					return(FAILURE);
+				}
+				drv->dalength--;
+				drv->dacurpos++;
+				drv->dabufrem = sizeof(drv->dabuf) / 4;
+			}
+			ptr = drv->dabuf + sizeof(drv->dabuf) - (drv->dabufrem * 4);
+			drv->dabufrem--;
+			l += (SINT16)(ptr[0] + (ptr[1] << 8));
+			r += (SINT16)(ptr[2] + (ptr[3] << 8));
+			n++;
 		}
-		if (count == 0) {
-			break;
+		if (n == 0) {
+			l = drv->dalast[0];
+			r = drv->dalast[1];
 		}
-		if (drv->dalength == 0) {
-			drv->daflag = 0x13;
-			return(FAILURE);
+		else if (n == 2) {
+			l >>= 1;
+			r >>= 1;
 		}
-		if (sxsicd_readraw(sxsi, drv->dacurpos, drv->dabuf) != SUCCESS) {
-			drv->daflag = 0x14;
-			return(FAILURE);
+		else if (n == 4) {
+			l >>= 2;
+			r >>= 2;
 		}
-		drv->dalength--;
-		drv->dacurpos++;
-		drv->dabufrem = sizeof(drv->dabuf) / 4;
+		else if (n != 1) {
+			l /= (SINT32)n;
+			r /= (SINT32)n;
+		}
+		drv->dalast[0] = (SINT16)l;
+		drv->dalast[1] = (SINT16)r;
+		if (drv->davol[0] != 0xff) {
+			l = (l * drv->davol[0]) >> 8;
+		}
+		if (drv->davol[1] != 0xff) {
+			r = (r * drv->davol[1]) >> 8;
+		}
+		pcm[0] += l;
+		pcm[1] += r;
+		pcm += 2;
 	}
 	return(SUCCESS);
 }
 
+// (registered only if there is a CD drive)
 static void SOUNDCALL playaudio(void *hdl, SINT32 *pcm, UINT count) {
 
-	UINT	bit;
-	IDEDRV	drv;
+	UINT	i;
 
-	bit = ideio.daplaying;
-	if (!bit) {
+	if (!ideio.daplaying) {
 		return;
 	}
-	if (bit & 4) {
-		drv = ideio.dev[1].drv + 0;
-		if (playdevaudio(drv, pcm, count) != SUCCESS) {
-			bit = bit & (~4);
+	for (i=0; i<4; i++) {
+		if ((ideio.daplaying & (1 << i)) &&
+			(playdevaudio(ideio.dev[i >> 1].drv + (i & 1), pcm, count)
+																!= SUCCESS)) {
+			ideio.daplaying &= ~(1 << i);
 		}
 	}
-	ideio.daplaying = bit;
+	(void)hdl;
 }
 #endif
 
 // ----
+
+static void setmedia(IDEDRV drv, SXSIDEV sxsi) {
+
+	drv->media &= ~(IDEIO_MEDIA_LOADED | IDEIO_MEDIA_COMBINE);
+	if (sxsi->flag & SXSIFLAG_READY) {
+		drv->media |= IDEIO_MEDIA_CHANGED | IDEIO_MEDIA_LOADED;
+		if (sxsi->mediatype & SXSIMEDIA_DATA) {
+			drv->media |= IDEIO_MEDIA_DATA;
+		}
+		if (sxsi->mediatype & SXSIMEDIA_AUDIO) {
+			drv->media |= IDEIO_MEDIA_AUDIO;
+		}
+	}
+}
 
 static void devinit(IDEDRV drv, REG8 sxsidrv) {
 
@@ -1010,10 +1101,10 @@ static void devinit(IDEDRV drv, REG8 sxsidrv) {
 		drvreset(drv);
 		drv->error = 0;
 		drv->media = IDEIO_MEDIA_EJECTABLE;
-		if (sxsi->flag & SXSIFLAG_READY) {
-			drv->media |= (IDEIO_MEDIA_CHANGED|IDEIO_MEDIA_LOADED);
-		}
+		setmedia(drv, sxsi);
 		drv->daflag = 0x15;
+		drv->davol[0] = 0xff;
+		drv->davol[1] = 0xff;
 	}
 	else {
 		drv->status = IDESTAT_ERR;
@@ -1033,18 +1124,61 @@ void ideio_reset(const NP2CFG *pConfig) {
 		devinit(drv, i);
 	}
 
-	CopyMemory(mem + 0xd0000, idebios, sizeof(idebios));
-	TRACEOUT(("use simulate ide.rom"));
-
 	(void)pConfig;
+}
+
+BOOL ideio_hascd(void) {
+
+	REG8	i;
+
+	for (i=0; i<4; i++) {
+		if (sxsi_getdevtype(i) == SXSIDEV_CDROM) {
+			return(TRUE);
+		}
+	}
+	return(FALSE);
+}
+
+// BIOS work area: which IDE devices there are
+void ideio_biosset(void) {
+
+	REG8	i;
+	UINT8	all;
+	UINT8	hdd;
+
+	if (!ideio_hascd()) {
+		return;
+	}
+	all = 0;
+	hdd = 0;
+	for (i=0; i<4; i++) {
+		if (sxsi_getdevtype(i) != SXSIDEV_NC) {
+			all |= (1 << i);
+		}
+		if (sxsi_getdevtype(i) == SXSIDEV_HDD) {
+			hdd |= (1 << i);
+		}
+	}
+	// from NP2kai / np21w: 05BAh does not count a CD drive that is the
+	// master of the second channel
+	mem[0xf8e90] = (mem[0xf8e90] & 0xf0) | all;
+	mem[0x05ba] = (mem[0x05ba] & 0xf0) | hdd;
+	mem[0xf8e91] &= ~0x80;			// for the 17KB version of NECCDD.SYS
 }
 
 void ideio_bind(void) {
 
-	if (pccore.hddif & PCHDD_IDE) {
-#if 1
+	// Without a CD drive there are no IDE ports, as before: np2 itself
+	// handles the hard disks (INT 1Bh). The IDE BIOS is not needed either
+	if (ideio_hascd()) {
+#if !defined(DISABLE_SOUND)
 		sound_streamregist(NULL, (SOUNDCB)playaudio);
 #endif
+		iocore_attachout(0x0640, ideio_o640);
+		iocore_attachout(0x0641, ideio_o641);
+		iocore_attachinp(0x0640, ideio_i640);
+		iocore_attachinp(0x0641, ideio_i641);
+
 		iocore_attachout(0x0430, ideio_o430);
 		iocore_attachout(0x0432, ideio_o430);
 		iocore_attachinp(0x0430, ideio_i430);
@@ -1075,36 +1209,25 @@ void ideio_notify(REG8 sxsidrv, UINT action) {
 
 	SXSIDEV sxsi;
 	IDEDRV	drv;
-	REG8 i;
 
 	sxsi = sxsi_getptr(sxsidrv);
-	if ((sxsi == NULL)
-	 || (!(sxsi->flag & SXSIFLAG_READY))
-	 || (sxsi->devtype != SXSIDEV_CDROM)) {
+	if ((sxsi == NULL) || (sxsidrv >= 4) ||
+		(!(sxsi->flag & SXSIFLAG_READY)) ||
+		(sxsi->devtype != SXSIDEV_CDROM)) {
 		return;
 	}
-
-	for (i=0; i<4; i++) {
-		drv = ideio.dev[i >> 1].drv + (i & 1);
-		if ((drv != NULL) && (drv->sxsidrv == sxsidrv)) {
-			goto do_notify;
-		}
+	drv = ideio.dev[sxsidrv >> 1].drv + (sxsidrv & 1);
+	if (drv->device != IDETYPE_CDROM) {
+		return;
 	}
-	return;
-
-do_notify:
-	switch(action) {
-		case 1:
-			drv->media |= (IDEIO_MEDIA_CHANGED|IDEIO_MEDIA_LOADED);
-			if (sxsi->mediatype & SXSIMEDIA_DATA)
-				drv->media |= IDEIO_MEDIA_DATA;
-			if (sxsi->mediatype & SXSIMEDIA_AUDIO)
-				drv->media |= IDEIO_MEDIA_AUDIO;
-			break;
-
-		case 0:
-			drv->media &= ~(IDEIO_MEDIA_LOADED|IDEIO_MEDIA_COMBINE);
-			break;
+	ideio.daplaying &= ~(1 << sxsidrv);
+	drv->daflag = 0x15;
+	drv->dabufrem = 0;
+	if (action) {
+		setmedia(drv, sxsi);
+	}
+	else {
+		drv->media &= ~(IDEIO_MEDIA_LOADED | IDEIO_MEDIA_COMBINE);
 	}
 }
 

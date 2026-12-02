@@ -78,6 +78,61 @@ OEMCHAR *diskdrv_getsxsi(REG8 drv) {
 }
 
 
+#if defined(SUPPORT_IDEIO)
+// The CD drive is the master of the second IDE channel. It exists only if an
+// image was given (np2.cfg, command line or menu) before the last reset
+
+#define	CDDRV	0x02
+
+static	OEMCHAR	cdfile[MAX_PATH];		// the disc in the drive
+static	UINT8	cdset;					// 1: cdfile is valid
+static	UINT8	cddrive;				// 1: there is a drive
+
+// a disc for this session only (command line)
+void diskdrv_readycd(const OEMCHAR *fname) {
+
+	file_cpyname(cdfile, fname, NELEMENTS(cdfile));
+	cdset = 1;
+}
+
+// menu: insert / eject (fname = NULL). FALSE: works after the next reset
+BOOL diskdrv_setcd(const OEMCHAR *fname) {
+
+	if (fname == NULL) {
+		fname = OEMTEXT("");
+	}
+	diskdrv_readycd(fname);
+	file_cpyname(np2cfg.cdfile, fname, NELEMENTS(np2cfg.cdfile));
+	sysmng_update(SYS_UPDATEHDD | SYS_UPDATECFG);
+	if (sxsi_getdevtype(CDDRV) != SXSIDEV_CDROM) {
+		return(FALSE);
+	}
+	sxsi_devclose(CDDRV);
+	sxsi_devopen(CDDRV, fname);
+	return(TRUE);
+}
+
+const OEMCHAR *diskdrv_getcd(void) {
+
+	return((cdset) ? cdfile : np2cfg.cdfile);
+}
+
+static void cdbind(void) {
+
+	const OEMCHAR	*fname;
+
+	fname = diskdrv_getcd();
+	if (fname[0]) {
+		cddrive = 1;
+	}
+	sxsi_devclose(CDDRV);
+	sxsi_setdevtype(CDDRV, (cddrive) ? SXSIDEV_CDROM : SXSIDEV_NC);
+	if (fname[0]) {
+		sxsi_devopen(CDDRV, fname);
+	}
+}
+#endif
+
 void diskdrv_hddbind(void) {
 
 	UINT	i;
@@ -94,6 +149,9 @@ void diskdrv_hddbind(void) {
 			sxsi_setdevtype(drv, SXSIDEV_NC);
 		}
 	}
+#if defined(SUPPORT_IDEIO)
+	cdbind();
+#endif
 #if defined(SUPPORT_SCSI)
 	drv = 0x20;
 	for (i=0; i<4; i++) {

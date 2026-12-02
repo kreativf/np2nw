@@ -9,6 +9,11 @@ extern "C" {
 void diskdrv_setsxsi(REG8 drv, const OEMCHAR *fname);
 OEMCHAR *diskdrv_getsxsi(REG8 drv);
 void diskdrv_hddbind(void);
+#if defined(SUPPORT_IDEIO)
+void diskdrv_readycd(const OEMCHAR *fname);
+BOOL diskdrv_setcd(const OEMCHAR *fname);
+const OEMCHAR *diskdrv_getcd(void);
+#endif
 
 void diskdrv_readyfddex(REG8 drv, const OEMCHAR *fname,
 												UINT ftype, int readonly);

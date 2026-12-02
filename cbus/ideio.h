@@ -47,11 +47,12 @@ typedef struct {
 	UINT32	sector;		// アクセスセクタ (LBA)
 	UINT32	nsectors;	// 総セクタ数
 	UINT16	secsize;	// セクタサイズ
-	UINT16	dmy;
+	UINT16	limit;		// ATAPI: bytes per transfer the host wants
 
 	// buffer management
 	UINT	bufpos;
 	UINT	bufsize;
+	UINT	bufend;		// end of the current transfer (<= bufsize)
 	UINT8	buf[IDEIO_BUFSIZE_MAX];
 
 	// audio
@@ -59,6 +60,11 @@ typedef struct {
 	UINT32	dacurpos;
 	UINT32	dalength;
 	UINT	dabufrem;
+	UINT	daacc;			// resampling
+	SINT16	dalast[2];
+	UINT8	davol[2];		// 0xff: full
+	UINT8	rdtype;			// READ CD: parts of the sector, 0: 2048 bytes
+	UINT8	rdsub;
 	UINT8	dabuf[2352];
 } _IDEDRV, *IDEDRV;
 
@@ -70,7 +76,7 @@ typedef struct {
 typedef struct {
 	UINT8	bank[2];
 	UINT8	daplaying;
-	UINT8	padding;
+	UINT8	dataport;		// the other half of the data port
 	_IDEDEV	dev[2];
 } IDEIO;
 
@@ -87,7 +93,8 @@ enum {
 	IDEDIR_IN			= 2,
 
 	IDETC_TRANSFEREND	= 0,
-	IDETC_ATAPIREAD		= 1
+	IDETC_ATAPIREAD		= 1,
+	IDETC_ATAPISELECT	= 2
 };
 
 // error
@@ -175,6 +182,8 @@ REG16 IOINPCALL ideio_r16(UINT port);
 
 void ideio_reset(const NP2CFG *pConfig);
 void ideio_bind(void);
+BOOL ideio_hascd(void);
+void ideio_biosset(void);
 void ideio_notify(REG8 sxsidrv, UINT action);
 
 #ifdef __cplusplus
