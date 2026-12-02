@@ -768,15 +768,17 @@ static REG8 IOINPCALL fdc_i92(UINT port) {
 
 static REG8 IOINPCALL fdc_i94(UINT port) {
 
+	REG8	ret;
+
 	if (((port >> 4) ^ fdc.chgreg) & 1) {
 		return(0xff);
 	}
-	if (port & 0x10) {		// 94
-		return(0x40);
+	ret = 0x40;
+	if (!(port & 0x10)) {			// CC
+		ret |= 0x30;				// DMA, ready
 	}
-	else {					// CC
-		return(0x70);		// ready‚ð—§‚Ä‚é‚é‚é
-	}
+	ret |= (pccore.dipsw[0] & 0x08) ? 0x04 : 0x08;	// built-in / external first
+	return(ret);
 }
 
 
