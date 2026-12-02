@@ -15,6 +15,70 @@ The two builds share the ARM-assembly drawing and sound code (FM/PSG synthesis, 
 
 ---
 
+## 2026-12-02: Benchmark: more games
+
+Measurement only; no emulator changes. Eight more English-patched games, measured with the installed builds (`np2-286` tag `nw-286-1`, `np2-386-opt` tag `nw-386-opt-3`, both with direct KMS display) in the same way as the multi-game benchmark below.
+
+Modes:
+- **cpu:** no drawing, as fast as possible. Speeds are emulated fps from the end of boot to the end of the segment.
+- **rt:** real time on the panel (direct KMS, dummy audio). CPU load is the share of one core over the whole run; "drawn" is the share of frames that were drawn.
+
+Medians of 3 runs, alternating between the builds; runs with ≥ 2 % CPU used by other processes were discarded and repeated. "HIMEM copy" is the hard disk image with VEM486 replaced by HIMEM.SYS (`np2 --himem-copy`).
+
+**Inventory**
+
+| Game | Boots from | VEM486 in CONFIG.SYS | 286 | 386 |
+|---|---|---|---|---|
+| Dinosaur | Program floppy (+ Scenario 1) | – | runs | runs |
+| Nostalgia 1907 | System floppy (+ Disk 1) | – | **text box stays empty** | runs |
+| Lord Monarch | game floppy (+ user disk) | – | runs | runs |
+| First Queen IV | Opening floppy (intro); hard disk image (game) | HDI: yes | runs | runs |
+| Sotsugyou ~Graduation~ | hard disk image (floppy set also boots on 286) | yes | runs | runs |
+| Farland Story 1 | hard disk image (floppy set also boots) | no (HIMEM.SYS) | runs | runs |
+| Farland Story 2 (Arc Ou no Ensei) | hard disk image | yes | runs | runs |
+| Farland Story 3 (Tenshi no Namida), 4 (Hakugin no Tsubasa) | hard disk image | yes | low-memory warning; HIMEM copy runs | runs |
+| Farland Story 5 (Daichi no Kizuna), 6 (Kamigami no Isan) | hard disk image | yes | runs | runs |
+| Elm Knight | FD-version hard disk image, key disk in drive 2 | yes | runs | runs |
+
+- **Nostalgia 1907 needs the 386 build.** On `np2-286` the game reaches its first scene, but no text is ever printed. On the 386 core the same moment is the first point where the game runs 386-only instructions (two-byte 0F opcodes, about 250 in the segment). The 386 core with the 286 build's settings shows the text, so the settings are not the cause.
+- **Farland Story 3 and 4 on the 286 build:** VEM486 can't load on a 286, so DOS has no upper memory, and the games warn that main memory is low. The HIMEM-only copy fixes this (HIMEM.SYS works on a 286 and loads DOS high).
+- **First Queen IV:** choosing "No MIDI" (FM sound) did not hang on either build; the game plays its first scene.
+- **No game uses EMS** (no INT 67h calls) and none enters protected mode itself. With VEM486 loaded, 73–99.7 % of the instructions run in virtual-8086 mode and the rest in VEM486's 32-bit monitor; with the HIMEM copy, 100 % run in real mode, with no 386-only instructions. Only Nostalgia 1907 uses 386 instructions in its own code.
+
+**Speeds**
+
+| Segment | 286 cpu | 386 cpu | 386 cpu, HIMEM copy | rt CPU load 286 / 386 / HIMEM copy | rt frames drawn 286 / 386 / HIMEM copy |
+|---|---|---|---|---|---|
+| Dinosaur: boot, logo, opening | 353 | 212 | – | 41 % / 48 % | 97 % / 96 % |
+| Nostalgia 1907: boot, intro, first scene | (576, no text) | 225 | – | (35 %) / 45 % | (98 %) / 97 % |
+| Lord Monarch: title, game screen | 380 | 241 | – | 68 % / 72 % | 93 % / 91 % |
+| First Queen IV: opening floppy | 385 | 188 | – | 39 % / 48 % | 97 % / 96 % |
+| First Queen IV: hard disk, New game, first scene | 353 | 62 | 198 | 53 % / 88 % / 61 % | 97 % / 39 % / 94 % |
+| Sotsugyou: logos, menu, New game | 296 | 50 | 131 | 39 % / 88 % / 58 % | 98 % / 40 % / 95 % |
+| Farland Story 1: opening | 401 | 215 | – | 49 % / 57 % | 96 % / 93 % |
+| Farland Story 2: opening | 446 | 54 | 218 | 44 % / 88 % / 54 % | 97 % / 33 % / 95 % |
+| Farland Story 3: title, opening | 400 ¹ | 57 | 195 | 48 % ¹ / 88 % / 58 % | 96 % ¹ / 36 % / 93 % |
+| Farland Story 4: title, opening | 330 ¹ | 52 | 174 | 50 % ¹ / 91 % / 60 % | 95 % ¹ / 32 % / 90 % |
+| Farland Story 5: title menu | 351 ¹ | 58 | 220 | 38 % ¹ / 89 % / 44 % | 98 % ¹ / 51 % / 97 % |
+| Farland Story 6: title menu | 350 ¹ | 58 | 220 | 38 % ¹ / 89 % / 44 % | 97 % ¹ / 50 % / 97 % |
+| Elm Knight: menu, New Game, intro | 326 | 57 | 189 | 45 % / 91 % / 54 % | 97 % / 32 % / 95 % |
+
+¹ HIMEM copy on the 286 build.
+
+- **The games that load VEM486 run 3–4× slower on the 386 build than their HIMEM copies**, as Yu-no and EVE did. In real time the 386 build then uses about 90 % CPU, draws only a third to a half of the frames, and most of them don't reach full speed (44–55 instead of 56 emulated fps).
+- With a HIMEM copy, all of them have enough headroom on the 386 build too (131–220 fps, 44–61 % CPU in real time).
+- On games both cores run, the 386 core is 1.6–2.1× slower (Sotsugyou 2.3×), in line with the earlier games.
+- Lord Monarch uses the most CPU in real time of all games so far (68–72 % on both cores, 91–93 % of frames drawn). Most of it is drawing: its title and game screens change every frame.
+
+**Recommendations**
+
+| Game | Core | Notes |
+|---|---|---|
+| Dinosaur, Lord Monarch, Farland Story 1, First Queen IV opening floppy | 286 | The 386 build also runs them at full speed |
+| Nostalgia 1907 | **386** | The 286 build shows no text |
+| Farland Story 2, 5, 6, Sotsugyou, First Queen IV hard disk, Elm Knight | 286 | On the 386 build, use a HIMEM copy |
+| Farland Story 3, 4 | 286 with a HIMEM copy | The image as shipped warns about low memory on the 286 build and is slow on the 386 build |
+
 ## 2026-12-02: Direct KMS display (tags `nw-386-opt-3`, `nw-286-1`)
 
 Both builds now draw to the panel themselves instead of going through `SDL_Flip`. This affects the display only; emulation is unchanged.
