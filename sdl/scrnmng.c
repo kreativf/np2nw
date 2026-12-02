@@ -1,5 +1,6 @@
 #include	<sys/time.h>
 #include	"compiler.h"
+#include	"kmsdisp.h"
 // #include	<sys/time.h>
 // #include	<signal.h>
 // #include	<unistd.h>
@@ -27,6 +28,7 @@ typedef struct {
 static const char app_name[] = "Neko Project II";
 
 static	SCRNMNG		scrnmng;
+static	int			scrnmng_kms;	/* presenting through kmsdisp.c, not SDL_Flip */
 
 int		scrnmng_bench_timing;
 double	scrnmng_bench_flip_time;
@@ -92,12 +94,81 @@ const SDL_VideoInfo	*vinfo;
 #endif
 }
 
-/* called by scrndraw_draw: which surface lines it has redrawn */
+/* NetWalker: on the Linux console (no X), present through kmsdisp.c (NEON
+ * scaling into RGB565 dumb buffers + page flips) instead of SDL_Flip, which
+ * costs ~17 ms of CPU per frame in sdl12-compat + SDL2 kmsdrm + GLES.
+ * NP2_KMS=0 turns this off, NP2_KMS_SCALE=smooth|sharp|none picks the scaler. */
+static int kms_want(void) {
+
+	const char	*e;
+
+	e = getenv("NP2_KMS");
+	if ((e) && (e[0] == '0')) {
+		return(0);
+	}
+	if ((getenv("DISPLAY")) || (getenv("WAYLAND_DISPLAY"))) {
+		return(0);
+	}
+	e = getenv("SDL_VIDEODRIVER");
+	return((e == NULL) || (!strcmp(e, "kmsdrm")) || (!strcmp(e, "KMSDRM")));
+}
+
+static int kms_init(int width, int height) {
+
+	const char	*e;
+	int			scale;
+	char		speed[32];
+
+	scale = KMSDISP_SMOOTH;
+	e = getenv("NP2_KMS_SCALE");
+	if (e) {
+		if (!strcmp(e, "sharp")) {
+			scale = KMSDISP_SHARP;
+		}
+		else if ((!strcmp(e, "none")) || (!strcmp(e, "1"))) {
+			scale = KMSDISP_UNSCALED;
+		}
+	}
+	if (kmsdisp_open(width, height, scale) != 0) {
+		fprintf(stderr, "KMS: direct display not available, using SDL\n");
+		return(0);
+	}
+	atexit(kmsdisp_close);
+	/* SDL keeps reading keyboard and mouse through evdev, but leaves the
+	 * display alone. Mouse motion is scaled like it was by SDL's scaling to
+	 * the panel: one panel pixel of movement = 1/scale emulated pixels. */
+	setenv("SDL_VIDEODRIVER", "evdev", 1);
+	sprintf(speed, "%f", 1.0 / kmsdisp_scale());
+	setenv("SDL_MOUSE_NORMAL_SPEED_SCALE", speed, 0);
+	setenv("SDL_MOUSE_RELATIVE_SPEED_SCALE", speed, 0);
+	return(1);
+}
+
+/* present the SDL surface: SDL_Flip, or the changed lines through kmsdisp */
+static void present(SDL_Surface *surface) {
+
+	if (scrnmng_kms) {
+		kmsdisp_present(surface->pixels, surface->pitch);
+	}
+	else {
+		SDL_Flip(surface);
+	}
+}
+
+static void present_dirty(int y0, int y1) {
+
+	if (scrnmng_kms) {
+		kmsdisp_dirty(y0, y1);
+	}
+}
+
+/* called by scrndraw_draw: which surface lines it has redrawn (dirty[y] != 0
+ * means line y, or lines 2y and 2y+1 when step is 2) */
 void scrnmng_dirtylines(const UINT8 *dirty, int lines, int step) {
 
-	(void)dirty;
-	(void)lines;
-	(void)step;
+	if (scrnmng_kms) {
+		kmsdisp_dirtylines(dirty, lines, step);
+	}
 }
 
 BOOL scrnmng_create(int width, int height) {
@@ -108,6 +179,9 @@ BOOL scrnmng_create(int width, int height) {
 	SDL_PixelFormat	*fmt;
 	BOOL			r;
 
+	if (kms_want()) {
+		scrnmng_kms = kms_init(width, height);
+	}
 	if (SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_TIMER) < 0) {
 		fprintf(stderr, "Error: SDL_Init: %s\n", SDL_GetError());
 		return(FAILURE);
@@ -121,8 +195,10 @@ BOOL scrnmng_create(int width, int height) {
 
 	SDL_VideoDriverName(s, sizeof(s));
 
-	surface = SDL_SetVideoMode(width, height, bpp,
-		    SDL_HWSURFACE | SDL_ANYFORMAT | SDL_FULLSCREEN);
+	/* KMS: SDL only handles input, a window of the emulated screen's size
+	 * keeps its mouse coordinates in emulated pixels */
+	surface = SDL_SetVideoMode(width, height, bpp, (scrnmng_kms) ? SDL_SWSURFACE :
+		    (SDL_HWSURFACE | SDL_ANYFORMAT | SDL_FULLSCREEN));
 	if (surface == NULL) {
 		fprintf(stderr, "Error: SDL_SetVideoMode: %s\n", SDL_GetError());
 		return(FAILURE);
@@ -156,6 +232,11 @@ BOOL scrnmng_create(int width, int height) {
 		r = FALSE;
 	}
 #endif
+	if ((r) && (scrnmng_kms) && ((surface->w != width) || (surface->h != height) ||
+		(fmt->BitsPerPixel != 16) || (surface->pitch & 1))) {
+		fprintf(stderr, "Error: KMS: unexpected SDL surface\n");
+		r = FALSE;
+	}
 	if (r) {
 		scrnmng.enable = TRUE;
 		scrnmng.width = width;
@@ -172,6 +253,13 @@ BOOL scrnmng_create(int width, int height) {
 void scrnmng_destroy(void) {
 
 	scrnmng.enable = FALSE;
+	if (scrnmng_kms) {
+		if (scrnmng_bench_timing) {
+			printf("NP2_BENCH kms: %u page flips\n", kmsdisp_flips());
+		}
+		kmsdisp_close();
+		scrnmng_kms = 0;
+	}
 }
 
 RGB16 scrnmng_makepal16(RGB32 pal32) {
@@ -287,16 +375,18 @@ static void menu_flip(SDL_Surface *surface) {
 	int		mx, my;
 
 	if ((menuvram == NULL) || (SDL_LockSurface(surface) < 0)) {
-		SDL_Flip(surface);
+		present(surface);
 		return;
 	}
 	SDL_GetMouseState(&mx, &my);
 	swcursor_apply(surface, mx, my, save, 0);
 	SDL_UnlockSurface(surface);
-	SDL_Flip(surface);
+	present_dirty(my, my + SWCUR_H);
+	present(surface);
 	if (SDL_LockSurface(surface) < 0) return;
 	swcursor_apply(surface, mx, my, save, 1);
 	SDL_UnlockSurface(surface);
+	present_dirty(my, my + SWCUR_H);	/* the next present removes it there */
 }
 
 static void draw_onmenu(void) {
@@ -397,6 +487,7 @@ const BYTE		*a;
 	}
 	SDL_UnlockSurface(surface);
 	mousemng_showcursor();
+	present_dirty(0, surface->h);
 	menu_flip(surface);
 }
 
@@ -414,14 +505,14 @@ void scrnmng_surfunlock(const SCRNSURF *surf) {
 					struct timeval a, b;
 					gettimeofday(&a, NULL);
 					if (scrnmng_bench_timing != 2) {	// 2: NP2_BENCH_NOFLIP, measure drawing only
-						SDL_Flip(surface);
+						present(surface);
 					}
 					gettimeofday(&b, NULL);
 					scrnmng_bench_flip_time += (b.tv_sec - a.tv_sec) + (b.tv_usec - a.tv_usec) / 1000000.0;
 					scrnmng_bench_flip_count++;
 				}
 				else {
-					SDL_Flip(surface);
+					present(surface);
 				}
 			}
 		}
@@ -494,6 +585,12 @@ const BYTE		*q;
 	}
 	mousemng_hidecursor();
 	SDL_LockSurface(surface);
+	if (rct) {
+		present_dirty(rct->top, rct->bottom);
+	}
+	else {
+		present_dirty(0, surface->h);
+	}
 	if (calcdrawrect(surface, &dr, menuvram, rct) == SUCCESS) {
 		switch(scrnmng.bpp) {
 #if defined(SUPPORT_16BPP)

@@ -161,6 +161,7 @@ arm/makegrph.s
 ./joymng.c
 ./mousemng.c
 ./scrnmng.c
+./kmsdisp.c
 ./soundmng.c
 ./sysmng.c
 ./taskmng.c

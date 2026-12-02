@@ -145,6 +145,7 @@ NP2OBJ	=	$(OBJ)/strres.o		$(OBJ)/milstr.o		$(OBJ)/_memory.o	\
 			$(OBJ)/np2.o		$(OBJ)/dosio.o		$(OBJ)/trace.o		\
 			$(OBJ)/commng.o		$(OBJ)/fontmng.o	$(OBJ)/inputmng.o	\
 			$(OBJ)/joymng.o		$(OBJ)/mousemng.o	$(OBJ)/scrnmng.o	\
+			$(OBJ)/kmsdisp.o											\
 			$(OBJ)/soundmng.o	$(OBJ)/sysmng.o		$(OBJ)/taskmng.o	\
 			$(OBJ)/timemng.o	$(OBJ)/sdlkbd.o		$(OBJ)/ini.o		\
 			$(OBJ)/sysmenu.o	$(OBJ)/oemtext.o						\
@@ -152,7 +153,7 @@ NP2OBJ	=	$(OBJ)/strres.o		$(OBJ)/milstr.o		$(OBJ)/_memory.o	\
 			$(OBJ)/timing.o		$(OBJ)/keystat.o	$(OBJ)/statsave.o	\
 			$(OBJ)/debugsub.o
 
-NP2LIB	= -lm -lSDL -lSDL_ttf -lfreetype `$(SDL_CONFIG) --libs`
+NP2LIB	= -lm -lSDL -lSDL_ttf -lfreetype `$(SDL_CONFIG) --libs` -ldrm -lpthread
 NP2BIN	= $(BIN)/np2
 
 
@@ -1049,8 +1050,13 @@ $(OBJ)/oemtext.o	:	$(TARGET)/oemtext.c $(HEADERS) $(CODECNV)/codecnv.h \
 	$(CC) $(COPT) -o $@ $<
 
 $(OBJ)/scrnmng.o	:	$(TARGET)/scrnmng.c $(HEADERS) $(EMBEDS) \
-						$(TARGET)/scrnmng.h
+						$(TARGET)/scrnmng.h $(TARGET)/kmsdisp.h
 	$(CC) $(COPT) -o $@ $<
+
+# direct KMS display (NEON scaler); libdrm headers from the (sys)root
+DRM_CFLAGS	= -I$(SYSROOT)/usr/include/libdrm
+$(OBJ)/kmsdisp.o	:	$(TARGET)/kmsdisp.c $(TARGET)/kmsdisp.h
+	$(CC) $(COPT) -mfpu=neon $(DRM_CFLAGS) -o $@ $<
 
 $(OBJ)/soundmng.o	:	$(TARGET)/soundmng.c $(HEADERS) $(COMMON)/parts.h \
 						$(TARGET)/commng.h $(TARGET)/soundmng.h \
