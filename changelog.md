@@ -15,6 +15,59 @@ The two builds share the ARM-assembly drawing and sound code (FM/PSG synthesis, 
 
 ---
 
+## 2026-12-02: Direct KMS display (tags `nw-386-opt-3`, `nw-286-1`)
+
+Both builds now draw to the panel themselves instead of going through `SDL_Flip`. This affects the display only; emulation is unchanged.
+
+**Where the 17 ms went** (profile of `SDL_Flip` on the panel, Alshark opening)
+- sdl12-compat keeps the 640×400 RGB565 screen in an SDL2 streaming texture in ARGB8888 format. Every flip, SDL2's table-lookup blitter converts the whole surface (about 8 ms), and glibc `memcpy` copies it into GPU memory (about 8 ms).
+- The GPU (Adreno 200 via Mesa freedreno, on its own `/dev/dri/card1`) then scales the frame to 960×600. Its own CPU cost is small (about 0.5 ms), but each flip also waits about 12 ms for the GPU and vsync.
+- So it was mostly CPU work, not waiting: about 18.5 ms of CPU per presented frame, plus kernel work for the GPU.
+- The panel framebuffer is RGB565, 1024×600. The panel refreshes at **51.2 Hz**, not 60 Hz, so it can't show every frame of the PC-98's 56.4 Hz anyway.
+
+**New: `sdl/kmsdisp.c`**
+- On the console (no X or Wayland, `SDL_VIDEODRIVER` unset or `kmsdrm`), np2 opens `/dev/dri/card0`, creates three RGB565 dumb buffers and takes over the CRTC with them.
+- A NEON scaler writes the 640×400 screen straight into the write-combined buffers at 960×600, centred. That is the same size and aspect as before, at about 3.5 ms for a full frame (the limit is memory bandwidth).
+- **Only changed lines are redrawn.** `scrndraw` now reports the lines it redrew, and each buffer remembers which lines changed since it was last drawn. If nothing changed, nothing is presented.
+- **Page flips never block the emulator.** A small thread handles flip completion. A frame that arrives while a flip is still pending is drawn into the third buffer and flipped next.
+- **Input stays with SDL.** SDL now runs its `evdev` video driver: keyboard and mouse work as before, and SDL doesn't touch the display. SDL's mouse speed hints keep the old pointer speed (one panel pixel of movement is 1/1.5 emulated pixel).
+- The NP2 menu and the software pointer work as before; checked on the panel with injected key and mouse events, the pointer moves at the same speed.
+- The console framebuffer comes back on exit, including after a crash (the kernel restores it).
+- **Options:**
+  - `NP2_KMS=0`: the old SDL path.
+  - `NP2_KMS_SCALE`:
+    - `smooth` (default): a, (a+b)/2, b, close to the old linear GPU filtering;
+    - `sharp`: nearest neighbour;
+    - `none`: 1:1, centred.
+- The benchmark prints `NP2_BENCH kms: N page flips`.
+
+**Results on the panel** (bench v4: `ab4.sh` modes `rtk` and `drawk` present on the panel; medians of 3 alternating runs; dummy audio; other-process CPU < 2 %)
+
+| Segment | CPU per presented frame | rt CPU load | rt frames drawn |
+|---|---|---|---|
+| Alshark opening, 286 | 18.5 → 4.6 ms | 46.6 → 41.9 % | 91.4 → 97.3 % |
+| Taikou Risshiden opening, 286 | 18.5 → 4.5 ms | 47.3 → 42.5 % | 90.6 → 96.9 % |
+| Progenitor boot → intro → menu, 386 | 18.3 → 2.5 ms | 56.1 → 50.2 % | 89.4 → 95.9 % |
+| Taikou Risshiden II opening, 386 | 18.7 → 2.5 ms | 52.5 → 48.4 % | 90.8 → 96.2 % |
+
+- In rt mode the emulated speed was already about 55.9 fps (it is paced by the audio). The gain shows as fewer skipped frames and less CPU.
+- **Rt frames drawn are now within about 1 point of the NOFLIP runs**, so presentation no longer limits animated scenes.
+- **Draw mode with every frame shown on the panel:**
+  - Alshark, 286: 155 → 238 fps.
+  - Progenitor, 386: 101 → 154 fps.
+- **Emulation is unchanged:** the same CS:IP at every checkpoint and identical screenshots, old binary vs new.
+- **Headless benchmarks** (dummy video driver) use the old code path:
+  - 286: unchanged.
+  - 386: −0.5 % in draw mode. `scrnmng.c` and `scrndraw.c` lost their PGO profile; the CPU core objects are unchanged.
+
+**Building**
+- Both makefiles now link `-ldrm -lpthread` and compile `kmsdisp.c` with `-mfpu=neon` (libdrm headers from `$(SYSROOT)/usr/include/libdrm`).
+- **286:**
+  ```sh
+  make -f makefile.rpi CC="armv7a-unknown-linux-gnueabihf-gcc --sysroot=$SYSROOT -marm -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard" AS=armv7a-unknown-linux-gnueabihf-as SDL_CONFIG=./sdl-config-cross SYSROOT=$SYSROOT
+  ```
+- **386:** the PGO build from the kept profile, with the `.gcda` files of `scrnmng.c` and `scrndraw.c` deleted.
+
 ## 2026-12-02: Multi-game benchmark, 286 vs 386 core
 
 Measurement only; no emulator changes except one benchmark output line (`NP2_BENCH_REALTIME` now also reports how many frames were drawn).
