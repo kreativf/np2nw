@@ -26,6 +26,10 @@ The two builds share the ARM-assembly drawing and sound code (FM/PSG synthesis, 
 
 **CD audio** plays at the right speed at 11025, 22050 and 44100 Hz. It costs nothing while no CD is set. Audio does not run when sound is off (`SampleHz=0`).
 
+**Tested on the NetWalker, both builds:** reading DOS files with `NECCD.SYS` and `NECCDD.SYS`, changing discs, and the CD version of Brandish 3 up to walking in the first level. Playing CD audio costs about 1 % of the CPU.
+
+**Speed without a CD** (3 games per build, 3 clean rounds each, profile retrained for both): between -0.5 % and +0.5 % against the version before.
+
 **Other fixes**
 - Floppy port 94h/CCh also reports the drive priority (DIP switch 1-4), as in NP2 0.86.
 - 386 build: DAS, AAA and AAS now match a real x86 CPU for all 1024 inputs (24, 24 and 12 results were wrong).
