@@ -42,6 +42,7 @@ np2-386 [IMAGE.hdi] [FLOPPY1 [FLOPPY2 ...]]
 - **Files:** the emulator reads and writes `np2.cfg` in the current directory.
 - **Hard disk:** set the hard-disk image there (`HDD1FILE=`) or pass it on the command line.
 - **Floppies:** floppy images on the command line go into drives 1–4 in order.
+- **CD:** a `.iso` or `.cue` on the command line, `--cd FILE`, `CDROMIMG=` in `np2.cfg`, or the F11 menu. DOS also needs its CD driver (`NECCDD.SYS` and `MSCDEX.EXE`, not included).
 
 **Keys**
 

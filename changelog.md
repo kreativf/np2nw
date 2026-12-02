@@ -15,6 +15,32 @@ The two builds share the ARM-assembly drawing and sound code (FM/PSG synthesis, 
 
 ---
 
+## 2026-12-02: CD images, CD audio, small fixes
+
+**Data CDs (both builds).** Our own CD drive code was present but never built. It is now linked, completed and can be used:
+- **Insert a disc:** `--cd FILE`, a `.iso` or `.cue` name on the command line, `CDROMIMG=` in `np2.cfg`, or menu → CD-ROM → Open/Eject. If no CD was set at start, a disc opened in the menu works after a reset.
+- **Formats:** `.iso`, raw 2352-byte `.bin` files (`--cd`), and `.cue`. The CUE reader is new: several FILE lines, WAVE files (44.1 kHz, 16 bit, stereo), PREGAP/POSTGAP, INDEX 00/01, MODE1/2048, MODE1/2352, MODE2 and audio tracks.
+- **Commands:** READ(12), READ CD, SEEK, PLAY AUDIO, STOP and others were added. An unknown command now returns an error; before, it ended the emulator.
+- **No CD, no change:** without a CD image the IDE ports, the sound callback and the BIOS flags are not set up. The stand-in IDE BIOS is never copied into memory, so nothing can clash at D0000h.
+- **DOS** needs `NECCDD.SYS` and `MSCDEX.EXE`, which are not part of np2nw.
+
+**CD audio** plays at the right speed at 11025, 22050 and 44100 Hz. It costs nothing while no CD is set. Audio does not run when sound is off (`SampleHz=0`).
+
+**Other fixes**
+- Floppy port 94h/CCh also reports the drive priority (DIP switch 1-4), as in NP2 0.86.
+- 386 build: DAS, AAA and AAS now match a real x86 CPU for all 1024 inputs (24, 24 and 12 results were wrong).
+- GDC: a draw command without a figure draws a single dot.
+
+**Looked at and left out**
+- NP2 0.86's change to floppy SENSE: nothing shows that it is a fix.
+- NP2 0.86's noise start value (PSG): it belongs to a noise generator we do not use.
+- NP2kai's `.ccd`/`.mds`/`.nrg` readers: their author and licence are not clear.
+- NP2kai's EGC changes, and SHLD/SHRD with counts above 15: no game shows a fault, or the real CPU leaves it undefined.
+
+**Credits:** NP2 0.86 (Yui, via xnp2 by NONAKA Kimihiro) for the floppy port; NP2kai (AZO234, commit 5939e0c) and np21/w (SimK) for the CD BIOS flags, the DAS/AAA/AAS bugs and the single dot; all BSD 3-clause.
+
+---
+
 ## 2026-12-02: Benchmark: more games
 
 Measurement only; no emulator changes. Eight more English-patched games, measured with the installed builds (`np2-286` tag `nw-286-1`, `np2-386-opt` tag `nw-386-opt-3`, both with direct KMS display) in the same way as the multi-game benchmark below.
