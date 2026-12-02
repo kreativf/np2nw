@@ -49,6 +49,10 @@ extern "C" {
 #endif
 
 extern	UINT8	mem[0x200000];
+/* bit n set: the 32 KB bank at 0xe8000 + n * 0x8000 reads through memf800_rd*
+ * (ITF/BIOS bank switch: mem[] or mem[] + VRAM_STEP when CPU_ITFBANK),
+ * clear: plain mem[] (memmain_rd*). Kept in sync by memm_arch(). */
+extern	UINT8	memp_itfbanks;
 
 void MEMCALL memm_arch(UINT type);
 void MEMCALL memm_vram(UINT operate);

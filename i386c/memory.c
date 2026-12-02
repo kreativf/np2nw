@@ -18,6 +18,11 @@
 
 
 	UINT8	mem[0x200000];
+	UINT8	memp_itfbanks = 4;		/* memfn0 default: e8000/f0000 main, f8000 ITF */
+
+/* BIOS/ITF ROM 0xe8000-0xfffff (BIOS code, interrupt handlers): read directly
+ * instead of through memfn0 (memmain_rd* / memf800_rd*, same result) */
+#define	MEMP_ROMOFS(a)	((((memp_itfbanks >> (((a) - 0xe8000) >> 15)) & 1) && CPU_ITFBANK) ? VRAM_STEP : 0)
 
 
 typedef void (MEMCALL * MEM8WRITE)(UINT32 address, REG8 value);
@@ -192,6 +197,9 @@ const MMAPTBL	*mm;
 	memfn0.wr16[0xe8000 >> 15] = mm->bwr16;
 	memfn0.wr16[0xf0000 >> 15] = mm->bwr16;
 	memfn0.wr16[0xf8000 >> 15] = mm->bwr16;
+
+	memp_itfbanks = ((mm->brd8 == memf800_rd8) ? 3 : 0)
+	              | ((mm->ird8 == memf800_rd8) ? 4 : 0);
 }
 
 void MEMCALL memm_vram(UINT func) {
@@ -325,6 +333,9 @@ REG8 MEMCALL memp_read8(UINT32 address) {
 	else {
 		address = address & CPU_ADRSMASK;
 		if (address < USE_HIMEM) {
+			if ((address - 0xe8000) < 0x18000) {
+				return(mem[address + MEMP_ROMOFS(address)]);
+			}
 			return(memfn0.rd8[address >> 15](address));
 		}
 		else if (address < CPU_EXTLIMIT16) {
@@ -363,6 +374,9 @@ REG16 MEMCALL memp_read16(UINT32 address) {
 	else if ((address + 1) & 0x7fff) {			// non 32kb boundary
 		address = address & CPU_ADRSMASK;
 		if (address < USE_HIMEM) {
+			if (((address - 0xe8000) < 0x18000) && ((address & 0x7fff) != 0x7fff)) {
+				return(LOADINTELWORD(mem + address + MEMP_ROMOFS(address)));
+			}
 			return(memfn0.rd16[address >> 15](address));
 		}
 		else if (address < CPU_EXTLIMIT16) {
