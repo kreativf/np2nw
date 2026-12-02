@@ -351,10 +351,12 @@ static void bench_mouse(const char *list, UINT f) {
 
 //  NP2_BENCH_REALTIME=1   run with the normal (s_NOWAIT=0, auto skip) timing of the main
 //                         loop, i.e. what a user sees: report emulated frames per second
+static UINT bench_rt_drawn;
 static void bench_realtime_frame(void) {
 	for (;;) {
 		if (!waitcnt) {
 			UINT cnt;
+			bench_rt_drawn += (framecnt == 0);
 			pccore_exec(framecnt == 0);
 			framecnt++;
 			cnt = timing_getcount();
@@ -453,6 +455,9 @@ static void bench_run(UINT frames) {
 	if (getenv("NP2_BENCH_PROF")) bench_prof_stop(getenv("NP2_BENCH_PROF"));
 	printf("NP2_BENCH flips %u: %.3f s in SDL_Flip\n", scrnmng_bench_flip_count, scrnmng_bench_flip_time);
 	printf("NP2_BENCH total: %u frames in %.3f s = %.2f fps\n", frames, t - t0, frames / (t - t0));
+	if (realtime) {
+		printf("NP2_BENCH realtime: %u of %u frames drawn\n", bench_rt_drawn, frames);
+	}
 	if (start) {
 		printf("NP2_BENCH measured: frames %u..%u in %.3f s = %.2f fps\n", start, frames, t - ts, (frames - start) / (t - ts));
 	}
