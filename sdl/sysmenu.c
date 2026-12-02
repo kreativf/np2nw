@@ -106,6 +106,19 @@ static void sys_cmd(MENUID id) {
 			diskdrv_sethdd(0x23, NULL);
 			break;
 #endif
+#if defined(SUPPORT_IDEIO)
+		case MID_CDOPEN:
+			if (!filesel_cd()) {
+				menumbox("The CD drive is there after a reset.",
+									"CD-ROM", MBOX_OK | MBOX_ICONINFO);
+			}
+			break;
+
+		case MID_CDEJECT:
+			diskdrv_setcd(NULL);
+			break;
+#endif
+
 		case MID_DISPSYNC:
 			np2cfg.DISPSYNC ^= 1;
 			update |= SYS_UPDATECFG;

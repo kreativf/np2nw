@@ -336,6 +336,9 @@ static const INITBL iniitem[] = {
 	{"SCSIHDD2", INITYPE_STR,		np2cfg.scsihdd[2],		MAX_PATH},
 	{"SCSIHDD3", INITYPE_STR,		np2cfg.scsihdd[3],		MAX_PATH},
 #endif
+#if defined(SUPPORT_IDEIO)
+	{"CDROMIMG", INITYPE_STR,		np2cfg.cdfile,			MAX_PATH},
+#endif
 	{"fontfile", INITYPE_STR,		np2cfg.fontfile,		MAX_PATH},
 	{"biospath", INITYPE_STR,		np2cfg.biospath,		MAX_PATH},
 

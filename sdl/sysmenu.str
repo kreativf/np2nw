@@ -11,6 +11,7 @@ static const char str_fdd2[] = "FDD2";
 static const char str_harddisk[] = "HDD";
 static const char str_sasi1[] = "SASI1";
 static const char str_sasi2[] = "SASI2";
+static const char str_cdrom[] = "CD-ROM";
 static const char str_open[] = "Open...";
 static const char str_eject[] = "Eject";
 static const char str_remove[] = "Remove";
@@ -160,6 +161,13 @@ static const MSYSITEM s_hdd[] = {
 		{str_sasi2,			s_sasi2,	MID_STATIC,			MENU_DELETED}};
 #endif
 
+#if defined(SUPPORT_IDEIO)
+static const MSYSITEM s_cd[] = {
+		{str_open,			NULL,		MID_CDOPEN,			0},
+		{NULL,				NULL,		MID_STATIC,			MENU_SEPARATOR},
+		{str_eject,			NULL,		MID_CDEJECT,		MENU_DELETED}};
+#endif
+
 static const MSYSITEM s_screen[] = {
 		{str_window,		NULL,		MID_WINDOW,			MENU_GRAY},
 		{str_fullscrn,		NULL,		MID_FULLSCREEN,		MENU_GRAY},
@@ -259,6 +267,9 @@ static const MSYSITEM s_main[] = {
 		{str_fdd1,			s_fdd1,		MID_STATIC,			0},
 		{str_fdd2,			s_fdd2,		MID_STATIC,			0},
 		{str_harddisk,		s_hdd,		MID_STATIC,			0},
+#if defined(SUPPORT_IDEIO)
+		{str_cdrom,			s_cd,		MID_STATIC,			0},
+#endif
 		{str_screen,		s_screen,	MID_STATIC,			0},
 		{str_device,		s_device,	MID_STATIC,			0},
 		{str_other,			s_other,	MID_STATIC,			MENU_DELETED}};

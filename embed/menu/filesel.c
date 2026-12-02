@@ -431,3 +431,19 @@ const FSELPRM	*prm;
 	}
 }
 
+
+#if defined(SUPPORT_IDEIO)
+static const OEMCHAR cdtitle[] = OEMTEXT("Select CD image");
+static const OEMCHAR cdext[] = OEMTEXT("iso\0cue\0bin\0");
+static const FSELPRM cdprm = {cdtitle, diskfilter, cdext};
+
+BOOL filesel_cd(void) {
+
+	OEMCHAR	path[MAX_PATH];
+
+	if (selectfile(&cdprm, path, NELEMENTS(path), diskdrv_getcd())) {
+		return(diskdrv_setcd(path));
+	}
+	return(TRUE);
+}
+#endif

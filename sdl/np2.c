@@ -22,6 +22,7 @@
 #include	"s98.h"
 #include	"diskdrv.h"
 #include	"fddfile.h"
+#include	"sxsi.h"
 #include	"timing.h"
 #include	"keystat.h"
 #include	"vramhdl.h"
@@ -52,8 +53,10 @@ static	char		datadir[MAX_PATH] = "./";
 
 static void usage(const char *progname) {
 
-	printf("Usage: %s [options] [FDD1 [FDD2 [FDD3 [FDD4]]]]\n", progname);
+	printf("Usage: %s [options] [CD] [FDD1 [FDD2 [FDD3 [FDD4]]]]\n", progname);
 	printf("\t--help   [-h]       : print this message\n");
+	printf("\t--cd FILE           : CD image (iso/cue/bin)\n");
+	printf("\tCD: CD image ending in .iso or .cue\n");
 	printf("\tFDDn: floppy image (d88/fdi/hdm/xdf/...) inserted at start\n");
 }
 
@@ -292,7 +295,7 @@ static void bench_keys(const char *keys, UINT f) {
 	}
 }
 
-//  NP2_BENCH_DISK="F:drv:file;..."  at frame F insert file into drive drv (1-4); file "-" ejects
+//  NP2_BENCH_DISK="F:drv:file;..."  at frame F insert file into drive drv (1-4, 0 = CD); file "-" ejects
 static void bench_disk(const char *list, UINT f) {
 	const char *p = list;
 	while((p != NULL) && (*p)) {
@@ -311,6 +314,12 @@ static void bench_disk(const char *list, UINT f) {
 		if ((e - t) >= (int)sizeof(name)) break;
 		memcpy(name, t, e - t);
 		name[e - t] = '\0';
+#if defined(SUPPORT_IDEIO)
+		if ((at == f) && (drv == 0)) {		// drive 0: the CD drive
+			diskdrv_setcd((strcmp(name, "-")) ? name : NULL);
+			printf("NP2_BENCH: frame %u CD <- %s\n", f, name);
+		}
+#endif
 		if ((at == f) && (drv >= 1) && (drv <= 4)) {
 			diskdrv_setfdd((REG8)(drv - 1), (strcmp(name, "-")) ? name : NULL, 0);
 			printf("NP2_BENCH: frame %u drive %u <- %s\n", f, drv, name);
@@ -480,6 +489,16 @@ int SDL_main(int argc, char **argv) {
 			usage(argv[0]);
 			goto np2main_err1;
 		}
+#if defined(SUPPORT_IDEIO)
+		else if ((!milstr_cmp(p, "--cd")) && (pos < argc)) {
+			diskdrv_readycd(argv[pos++]);
+		}
+		else if ((p[0] != '-') &&
+				((!milstr_cmp(file_getext(p), "iso")) ||
+				(!milstr_cmp(file_getext(p), "cue")))) {
+			diskdrv_readycd(p);
+		}
+#endif
 		else if ((p[0] != '-') && (nfdd < 4)) {
 			fddarg[nfdd++] = p;
 		}
@@ -532,6 +551,12 @@ int SDL_main(int argc, char **argv) {
 		}
 	}
 
+#if defined(SUPPORT_IDEIO)
+	if (diskdrv_getcd()[0]) {
+		printf("CD: %s (%s)\n", diskdrv_getcd(),
+					(sxsi_getfilename(0x02)) ? "ready" : "cannot be used");
+	}
+#endif
 	for (id=0; id<nfdd; id++) {
 		diskdrv_readyfdd((REG8)id, fddarg[id], 0);
 		printf("FDD%d: %s (equip %02x, ready %d)\n", id + 1, fdd_diskname((REG8)id),

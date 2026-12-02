@@ -44,6 +44,8 @@ arm/parts.s
 ../io/sysport.c
 ../io/upd4990.c
 ../cbus/cbuscore.c
+../cbus/ideio.c
+../cbus/atapicmd.c
 ../cbus/sasiio.c
 ../cbus/scsiio.c
 ../cbus/scsicmd.c
