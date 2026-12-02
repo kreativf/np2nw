@@ -27,6 +27,10 @@ void scrnmng_surfunlock(const SCRNSURF *surf);
 
 RGB16 scrnmng_makepal16(RGB32 pal32);
 
+// NetWalker: scrndraw_draw reports the lines it redrew (for the KMS display)
+#define	SCRNMNG_DIRTYLINES
+void scrnmng_dirtylines(const UINT8 *dirty, int lines, int step);
+
 #ifdef __cplusplus
 }
 #endif

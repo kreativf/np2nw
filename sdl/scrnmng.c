@@ -92,6 +92,14 @@ const SDL_VideoInfo	*vinfo;
 #endif
 }
 
+/* called by scrndraw_draw: which surface lines it has redrawn */
+void scrnmng_dirtylines(const UINT8 *dirty, int lines, int step) {
+
+	(void)dirty;
+	(void)lines;
+	(void)step;
+}
+
 BOOL scrnmng_create(int width, int height) {
 
 	char			s[256];

@@ -133,6 +133,7 @@ const SDRAWFN	*sdrawfn;
 	UINT8		bit;
 	int			i;
 	int			height;
+	int			step;
 
 	if (redraw) {
 		updateallline(0x80808080);
@@ -180,6 +181,7 @@ const SDRAWFN	*sdrawfn;
 		}
 	}
 	height = surf->height;
+	step = 1;
 	do {
 #if defined(SUPPORT_PC9821)
 		if (gdc.analog & 2) {
@@ -190,6 +192,7 @@ const SDRAWFN	*sdrawfn;
 		if (gdc.crt15khz & 2) {
 			sdrawfn += 12;
 			height >>= 1;
+			step = 2;
 			break;
 		}
 #endif
@@ -240,6 +243,9 @@ const SDRAWFN	*sdrawfn;
 	else {
 		ret = rasterdraw(*sdrawfn, &sdraw, height);
 	}
+#if defined(SCRNMNG_DIRTYLINES)
+	scrnmng_dirtylines(sdraw.dirty, height, step);
+#endif
 
 sddr_exit2:
 	scrnmng_surfunlock(surf);
