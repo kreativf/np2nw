@@ -7,7 +7,8 @@ BIN?=../bin/np2-386
 # -fno-pie: the toolchain defaults to PIE, which makes every access to the
 # emulator's global state (i386core, mem[], tables) go through the GOT;
 # a non-PIE executable is ~1.5x faster on the Cortex-A8.
-COPT?=-O2 -fno-pie
+# -mtune=cortex-a8: schedule for the NetWalker's core (with PGO ~1.5 % faster)
+COPT?=-O2 -fno-pie -mtune=cortex-a8
 LDOPT?=-no-pie
 # profile guided optimisation (another ~1.3x):
 #   make -f makefile.rpi386 PGO=gen   -> run the binary on the NetWalker with
