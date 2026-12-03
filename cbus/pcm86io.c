@@ -52,7 +52,12 @@ static void IOOUTCALL pcm86_oa468(UINT port, REG8 val) {
 		pcm86.lastclock = CPU_CLOCK + CPU_BASECLOCK - CPU_REMCLOCK;
 		pcm86.lastclock <<= 6;
 	}
+#if defined(SUPPORT_PC9821)
+	/* writing 0 clears the interrupt, whatever was written before */
+	if (!(val & 0x10)) {
+#else
 	if ((xchgbit & 0x10) && (!(val & 0x10))) {
+#endif
 		pcm86.irqflag = 0;
 //		pcm86.write = 0;
 //		pcm86.reqirq = 0;
