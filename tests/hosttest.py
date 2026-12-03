@@ -48,7 +48,7 @@ for t in sorted(glob.glob(tdir + '/t_*.c')):
     n = os.path.basename(t)[2:-2]
     if names and n not in names: continue
     if ('tsan' in open(t).readline()) != ('-fsanitize=thread' in san): continue
-    r = subprocess.run(['gcc'] + fl + ['-no-pie', '-o', out + '/t_' + n, t] + objs + ['-lm', '-lSDL', '-lpthread'], capture_output=True, text=True)
+    r = subprocess.run(['gcc'] + fl + ['-no-pie', '-o', out + '/t_' + n, t] + [o for o in objs if not (n == 'upsample' and o.endswith('/soundmng.o'))] + ['-lm', '-lSDL', '-lpthread'], capture_output=True, text=True)
     if r.returncode: sys.exit('LINK ' + n + '\n' + r.stderr[-3000:])
     w = out + '/work'; os.makedirs(w, exist_ok=True)
     env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', ASAN_OPTIONS='detect_leaks=0',
