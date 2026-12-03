@@ -21,12 +21,12 @@ The two builds share the ARM-assembly drawing and sound code (FM/PSG synthesis, 
 
 - **Enabled:** NP2's own `SUPPORT_PC9821` and `SUPPORT_CRT31KHZ` code (256 colours of 16.7 million, 640x400 with two pages, 640x480).
 - **Display:** 640x480 is shown 1:1, centred; 640x400 at 1.5x as before.
-- **Fixed for this build:** 86 PCM interrupts that arrived late or were lost, screenshots in 256 colours, INT 18h AH=31h.
+- **Fixed for this build:** 86 PCM interrupts that arrived late or were lost, the 86 PCM interrupt flag that could stay set, screenshots in 256 colours, INT 18h AH=31h.
 - **Not there:** plane mode (the BIOS flags say so), PC-9821 sound (WSS), INT 1Fh/PCI details. Save states from other builds don't load.
-- **Tested:** an own boot floppy (palette, banked and flat access, page flip, 640x400 and 640x480, pixel by pixel), and Psychic Detective Series Vol. 1: opening, pictures, voice, menus and saving. It needs the 86 board (`SNDboard=4`) and at least 3 MB (`ExMemory=3` or more).
+- **Tested:** an own boot floppy (palette, banked and flat access, page flip, 640x400 and 640x480, pixel by pixel), and Psychic Detective Series Vol. 1: opening, pictures, music, sound effects, menus, saving and loading (no voiced scene was reached). It needs the 86 board (`SNDboard=4`) and at least 3 MB (`ExMemory=3` or more). Without a hard disk (`HDD1FILE` empty) it boots from its floppy.
 - **Speed:** ordinary games +0.4 to +0.8 % against the installed build (3 games, 6 pairs each, fair profile). The game's opening: 76 fps without drawing; on the panel 55 fps, 70 % of frames drawn, 80 % CPU.
 
-**Credits:** Neko Project II (Yui) for the PC-9821 code. The idea for the 86 PCM change comes from NP2kai `sound/pcm86c.c` (AZO234, np21/w by SimK; BSD 3-clause by its LICENSES file); no NP2kai code was copied.
+**Credits:** Neko Project II (Yui) for the PC-9821 code. The idea for the 86 PCM change comes from NP2kai `sound/pcm86c.c` and `cbus/pcm86io.c` (AZO234, np21/w by SimK; BSD 3-clause by its LICENSES file); no NP2kai code was copied.
 
 ---
 
