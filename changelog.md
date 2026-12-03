@@ -15,6 +15,31 @@ The two builds share the ARM-assembly drawing and sound code (FM/PSG synthesis, 
 
 ---
 
+## 2026-12-03: Review: bugs fixed, sound conversion (not released)
+
+A review of all changes since the direct KMS display, and of older parts that touch memory. Every fix has a test in `tests/` (built for the PC with sanitizers: `tests/hosttest.py`, `-t` for the thread sanitizer).
+
+**Serious**
+- **Sound thread and emulation shared data without a lock.** This could damage the event list, lose interrupts, read past the FM envelope table, or use freed memory when a CD was ejected (or a state saved) while it played music. Now locked; the sound thread no longer touches events or interrupts.
+- **386: a program could reach outside the emulated memory** with a 32-bit access to the last 3 bytes of the 4 GB address space, or with a block access that wraps around. Without extended memory, running code above 1 MB could crash the emulator.
+- **86 PCM (PC9821 build): music could stop for good.** The emulated buffer only emptied when the mixer had work. Psychic Detective's ending hung. Now it empties in emulated time on every access, and an interrupt for a late refill comes after one sample period. Found by the translations work.
+
+**Medium**
+- Damaged save states could write past the event list and the IDE buffers.
+- A failed sound device was taken for a working one with a 1-sample buffer.
+- Write-protected CD images, fonts and floppies could not be opened.
+
+**Small**
+- `np2.cfg`: a file name with quotes wrote up to 500 bytes of unrelated text after it.
+- IDE reset now stops CD music.
+- Sound: overlapping copy when the latency is set very low.
+- Block writes to the text screen are drawn.
+- PC9821 build: the 86 PCM buffer no longer empties while stopped; a palette number above 15 in 16-colour mode no longer overwrites the 256-colour palette.
+
+**Sound conversion.** sdl12-compat opens the sound device at 44.1 kHz at least, and converts our 22.05 kHz with SDL2's floating-point filter. We now convert with whole numbers (linear). `NP2_SND_NATIVE=1` gives the old way. CD music keeps its pitch.
+
+---
+
 ## 2026-12-03: PC-9821 256-colour build (experiment, not released)
 
 `make -f makefile.rpi386 PC9821=1` builds `np2-9821`. Without the option, all object files of the 286 and 386 builds are byte-identical to before.
