@@ -15,6 +15,28 @@ The two builds share the ARM-assembly drawing and sound code (FM/PSG synthesis, 
 
 ---
 
+## 2026-12-03: 386: shortcuts for paged memory (experiment, not released)
+
+Games that use a 32-bit DOS extender, and games under VEM486, run with paging on. There the 386 core looked up every address one by one: in Psychic Detective's dialogue, memory access took about 60 % of the time. Two shortcuts now remember where a page is in host memory:
+- one for the current code page (07ef273),
+- one for each entry of the data TLB (e7ec858).
+
+**Rules:** plain RAM only, never VRAM, ROM or EMS. A shortcut is dropped when its TLB entry is replaced or flushed, on CR0 and CR3 writes, INVLPG, A20 changes and a new memory size; the privilege level is part of the key. `-DIA32_NO_PAGING_SHORTCUT` builds without them.
+
+**Checked on the PC:** registers, flags, clock and CR2 at every instruction, and all memory every 100 frames, are the same with and without the shortcuts in Psychic Detective, EVE, YU-NO and Taikou Risshiden II (the last three under VEM486) and Farland Story 1. `tests/paging.sh` does the same with random page tables, faults and mode changes.
+
+**Psychic Detective, dialogue scene with sound on the panel** (medians of 3 runs, full speed is 56.4 fps; the pictures of every run were checked):
+
+| Clock | before (d445180) | review fixes | with the shortcuts |
+|---|---|---|---|
+| x4 | 44.2 fps, 30 % of frames drawn, 95 % CPU | 47.7 fps, 35 %, 92 % | 56.4 fps, 94 %, 74 % |
+| x3 | 54.1 fps, 48 %, 90 % | 56.3 fps, 78 %, 84 % | 56.4 fps, 97 %, 63 % |
+| x2 | 56.3 fps, 88 %, 72 % | – | 56.4 fps, 99 %, 53 % |
+
+Without sound at x4: 52.2 fps before, 56.4 fps with the shortcuts.
+
+---
+
 ## 2026-12-03: Review: bugs fixed, sound conversion (not released)
 
 A review of all changes since the direct KMS display, and of older parts that touch memory. Every fix has a test in `tests/` (built for the PC with sanitizers: `tests/hosttest.py`, `-t` for the thread sanitizer).
