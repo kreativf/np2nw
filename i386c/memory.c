@@ -420,7 +420,7 @@ UINT32 MEMCALL memp_read32(UINT32 address) {
 	}
 	else if (address >= USE_HIMEM) {
 		pos = address & CPU_ADRSMASK;
-		if ((pos >= USE_HIMEM) && ((pos + 3) < CPU_EXTLIMIT16)) {
+		if ((pos >= USE_HIMEM) && (pos < (CPU_EXTLIMIT16 - 3))) {
 			return(LOADINTELDWORD(CPU_EXTMEMBASE + pos));
 		}
 	}
@@ -518,7 +518,7 @@ void MEMCALL memp_write32(UINT32 address, UINT32 value) {
 	}
 	else if (address >= USE_HIMEM) {
 		pos = address & CPU_ADRSMASK;
-		if ((pos >= USE_HIMEM) && ((pos + 3) < CPU_EXTLIMIT16)) {
+		if ((pos >= USE_HIMEM) && (pos < (CPU_EXTLIMIT16 - 3))) {
 			STOREINTELDWORD(CPU_EXTMEMBASE + pos, value);
 			return;
 		}
@@ -541,7 +541,7 @@ void MEMCALL memp_reads(UINT32 address, void *dat, UINT leng) {
 	UINT diff;
 
 	/* fast memory access */
-	if ((address + leng) < I286_MEMREADMAX) {
+	if ((address < I286_MEMREADMAX) && (leng <= (I286_MEMREADMAX - address))) {
 		CopyMemory(dat, mem + address, leng);
 		return;
 	}
@@ -570,7 +570,7 @@ void MEMCALL memp_writes(UINT32 address, const void *dat, UINT leng) {
 	UINT diff;
 
 	/* fast memory access */
-	if ((address + leng) < I286_MEMREADMAX) {
+	if ((address < I286_MEMWRITEMAX) && (leng <= (I286_MEMWRITEMAX - address))) {
 		CopyMemory(mem + address, dat, leng);
 		return;
 	}
