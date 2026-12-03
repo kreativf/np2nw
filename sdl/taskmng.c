@@ -8,6 +8,10 @@
 #include	"sysmenu.h"
 #include	"mousemng.h"
 #include	"scrnmng.h"
+#include	<dirent.h>
+#include	<fcntl.h>
+#include	<unistd.h>
+#include	<linux/input.h>
 
 
 	BOOL	task_avail;
@@ -30,10 +34,80 @@ void taskmng_exit(void) {
 	task_avail = FALSE;
 }
 
+/* NetWalker: the Star touch key (CAP1014, KEY_F24) opens/closes the menu
+ * like F11. SDL 1.2 has no F24, so read the touch-key device directly.
+ * Not under X, where the window manager owns the touch keys. */
+static void menu_toggle(void) {
+
+	if (menuvram == NULL) {
+		sysmenu_menuopen(0, 0, 0);
+	}
+	else {
+		menubase_close();
+	}
+}
+
+static int touchkeys_open(void) {
+
+	DIR		*d;
+	struct dirent	*de;
+	char	path[300], name[64];
+	int		fd = -1;
+	ssize_t	n;
+
+	if (getenv("DISPLAY") || !(d = opendir("/sys/class/input"))) {
+		return -1;
+	}
+	while (fd < 0 && (de = readdir(d)) != NULL) {
+		if (strncmp(de->d_name, "event", 5)) {
+			continue;
+		}
+		snprintf(path, sizeof(path), "/sys/class/input/%s/device/name", de->d_name);
+		fd = open(path, O_RDONLY);
+		if (fd < 0) {
+			continue;
+		}
+		n = read(fd, name, sizeof(name) - 1);
+		close(fd);
+		fd = -1;
+		if (n > 0 && !strncmp(name, "CAP1014", 7)) {
+			snprintf(path, sizeof(path), "/dev/input/%s", de->d_name);
+			fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+		}
+	}
+	closedir(d);
+	return fd;
+}
+
+static void touchkeys_poll(void) {
+
+	static int	fd = -2;
+	struct input_event	ev[8];
+	ssize_t	n;
+	int		i;
+
+	if (fd == -2) {
+		fd = touchkeys_open();
+	}
+	if (fd < 0) {
+		return;
+	}
+	while ((n = read(fd, ev, sizeof(ev))) > 0) {
+		for (i = 0; i < (int)(n / sizeof(ev[0])); i++) {
+			if (ev[i].type == EV_KEY && ev[i].code == KEY_F24 && ev[i].value == 1) {
+				menu_toggle();
+			}
+		}
+	}
+}
+
 void taskmng_rol(void) {
 
 	SDL_Event	e;
 
+	if (task_avail) {
+		touchkeys_poll();
+	}
 	if ((!task_avail) || (!SDL_PollEvent(&e))) {
 		return;
 	}
@@ -81,12 +155,7 @@ void taskmng_rol(void) {
 				taskmng_exit();
 			}
 			else if (e.key.keysym.sym == SDLK_F11) {
-				if (menuvram == NULL) {
-					sysmenu_menuopen(0, 0, 0);
-				}
-				else {
-					menubase_close();
-				}
+				menu_toggle();
 			}
 			else {
 				sdlkbd_keydown(e.key.keysym.sym);
