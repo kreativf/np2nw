@@ -299,6 +299,15 @@ void sound_sync(void) {
 		return;
 	}
 	SNDCSEC_ENTER;
+#if defined(SOUND_CRITICAL)
+	// the sound thread may have moved lastclock in the meantime
+	length = CPU_CLOCK + CPU_BASECLOCK - CPU_REMCLOCK - soundcfg.lastclock;
+	if ((length < soundcfg.minclock) || (length & 0x80000000)) {
+		SNDCSEC_LEAVE;
+		return;
+	}
+	length = (length * soundcfg.hzbase) / soundcfg.clockbase;
+#endif
 #if defined(SUPPORT_WAVEREC)
 	if (sndstream.rec) {
 		streamfilewrite(length);
@@ -319,18 +328,25 @@ void sound_sync(void) {
 
 static volatile int locks = 0;
 
+// the sound thread is mixing: it must not touch CPU, events or interrupts
+BOOL sound_inpcmlock(void) {
+
+	return(locks != 0);
+}
+
 const SINT32 *sound_pcmlock(void) {
 
 const SINT32 *ret;
 
+	SNDCSEC_ENTER;
 	if (locks) {
 		TRACEOUT(("sound pcm lock: already locked"));
+		SNDCSEC_LEAVE;
 		return(NULL);
 	}
 	locks++;
 	ret = sndstream.buffer;
 	if (ret) {
-		SNDCSEC_ENTER;
 		if (sndstream.remain > sndstream.reserve)
 #if defined(SUPPORT_WAVEREC)
 			if (sndstream.rec) {
@@ -346,6 +362,7 @@ const SINT32 *ret;
 	}
 	else {
 		locks--;
+		SNDCSEC_LEAVE;
 	}
 	return(ret);
 }
@@ -364,8 +381,8 @@ void sound_pcmunlock(const SINT32 *hdl) {
 		sndstream.ptr = sndstream.buffer + (leng * 2);
 		sndstream.remain = sndstream.samples + sndstream.reserve - leng;
 //		sndstream.remain += sndstream.samples;
-		SNDCSEC_LEAVE;
 		locks--;
+		SNDCSEC_LEAVE;
 	}
 }
 

@@ -9,6 +9,8 @@
 #if defined(SUPPORT_IDEIO)
 #include	"ideio.h"
 #endif
+#include	"sound.h"
+#include	"sndcsec.h"
 
 	_SXSIDEV	sxsi_dev[SASIHDD_MAX + SCSIHDD_MAX];
 
@@ -60,6 +62,7 @@ static void nc_destroy(SXSIDEV sxsi) {
 static void sxsi_disconnect(SXSIDEV sxsi) {
 
 	if (sxsi) {
+		SNDCSEC_ENTER;				// the sound thread may be reading CD audio
 #if defined(SUPPORT_IDEIO)
 		ideio_notify(sxsi->drv, 0);
 #endif
@@ -76,6 +79,7 @@ static void sxsi_disconnect(SXSIDEV sxsi) {
 		sxsi->format = nc_format;
 		sxsi->close = nc_close;
 		sxsi->destroy = nc_destroy;
+		SNDCSEC_LEAVE;
 	}
 }
 
@@ -105,6 +109,7 @@ void sxsi_allflash(void) {
 	SXSIDEV	sxsi;
 	SXSIDEV	sxsiterm;
 
+	SNDCSEC_ENTER;
 	sxsi = sxsi_dev;
 	sxsiterm = sxsi + NELEMENTS(sxsi_dev);
 	while(sxsi < sxsiterm) {
@@ -114,6 +119,7 @@ void sxsi_allflash(void) {
 		}
 		sxsi++;
 	}
+	SNDCSEC_LEAVE;
 }
 
 void sxsi_alltrash(void) {

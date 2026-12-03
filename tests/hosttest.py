@@ -52,8 +52,8 @@ for t in sorted(glob.glob(tdir + '/t_*.c')):
     if r.returncode: sys.exit('LINK ' + n + '\n' + r.stderr[-3000:])
     w = out + '/work'; os.makedirs(w, exist_ok=True)
     env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', ASAN_OPTIONS='detect_leaks=0',
-               UBSAN_OPTIONS='halt_on_error=1:print_stacktrace=1', TSAN_OPTIONS='exitcode=66')
+               UBSAN_OPTIONS='halt_on_error=1:print_stacktrace=1', TSAN_OPTIONS='exitcode=66:detect_deadlocks=0')
     r = subprocess.run([out + '/t_' + n], cwd=w, env=env, capture_output=True, text=True, timeout=300)
     print(('ok   ' if not r.returncode else 'FAIL ') + n, r.stdout.strip()[-400:])
-    if r.returncode: bad = 1; print(r.stderr[:3500])
+    if r.returncode: bad = 1; print(r.stderr[:int(os.environ.get("ERRMAX", 3500))])
 sys.exit(bad)

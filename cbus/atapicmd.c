@@ -12,6 +12,7 @@
 #include	"atapicmd.h"
 #include	"sxsi.h"
 #include	"sound.h"
+#include	"sndcsec.h"
 
 #define	YUIDEBUG
 
@@ -139,13 +140,16 @@ static SXSIDEV getdisc(IDEDRV drv) {
 	return(sxsi);
 }
 
+// (locked: the sound thread may be reading the image file for CD audio)
 static void stopaudio(IDEDRV drv) {
 
+	SNDCSEC_ENTER;
 	ideio.daplaying &= ~(1 << (drv->sxsidrv & 3));
 	if ((drv->daflag == 0x11) || (drv->daflag == 0x12)) {
 		drv->daflag = 0x15;
 	}
 	drv->dabufrem = 0;
+	SNDCSEC_LEAVE;
 }
 
 static UINT32 get32(const UINT8 *p) {
@@ -1042,6 +1046,7 @@ static void atapi_cmd_playaudio(IDEDRV drv, UINT32 pos, UINT32 leng) {
 		return;
 	}
 	sound_sync();
+	SNDCSEC_ENTER;
 	stopaudio(drv);
 	drv->dacurpos = pos;
 	drv->dalength = leng;
@@ -1050,6 +1055,7 @@ static void atapi_cmd_playaudio(IDEDRV drv, UINT32 pos, UINT32 leng) {
 		drv->daflag = 0x11;
 		ideio.daplaying |= 1 << (drv->sxsidrv & 3);
 	}
+	SNDCSEC_LEAVE;
 	cmddone(drv);
 }
 
@@ -1057,6 +1063,7 @@ static void atapi_cmd_playaudio(IDEDRV drv, UINT32 pos, UINT32 leng) {
 static void atapi_cmd_pauseresume(IDEDRV drv) {
 
 	sound_sync();
+	SNDCSEC_ENTER;
 	if (drv->buf[8] & 1) {
 		// resume
 		if (drv->daflag == 0x12) {
@@ -1071,6 +1078,7 @@ static void atapi_cmd_pauseresume(IDEDRV drv) {
 			drv->daflag = 0x12;
 		}
 	}
+	SNDCSEC_LEAVE;
 	cmddone(drv);
 }
 

@@ -12,6 +12,7 @@
 #include	"atapicmd.h"
 #include	"sxsi.h"
 #include	"sound.h"
+#include	"sndcsec.h"
 
 
 	IDEIO	ideio;
@@ -1220,9 +1221,11 @@ void ideio_notify(REG8 sxsidrv, UINT action) {
 	if (drv->device != IDETYPE_CDROM) {
 		return;
 	}
+	SNDCSEC_ENTER;
 	ideio.daplaying &= ~(1 << sxsidrv);
 	drv->daflag = 0x15;
 	drv->dabufrem = 0;
+	SNDCSEC_LEAVE;
 	if (action) {
 		setmedia(drv, sxsi);
 	}

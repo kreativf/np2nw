@@ -32,10 +32,13 @@ extern	MPCriticalRegionID	sndcsec;
 
 #elif defined(X11) || defined(SLZAURUS)
 
+// recursive, and valid before sound_create() and without sound
+#include	<pthread.h>
+
 extern	pthread_mutex_t		sndcsec;
 
-#define	SNDCSEC_INIT	pthread_mutex_init(&sndcsec, NULL)
-#define	SNDCSEC_TERM	pthread_mutex_destroy(&sndcsec)
+#define	SNDCSEC_INIT
+#define	SNDCSEC_TERM
 #define	SNDCSEC_ENTER	pthread_mutex_lock(&sndcsec)
 #define	SNDCSEC_LEAVE	pthread_mutex_unlock(&sndcsec)
 

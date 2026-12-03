@@ -34,6 +34,7 @@ void sound_sync(void);
 
 const SINT32 *sound_pcmlock(void);
 void sound_pcmunlock(const SINT32 *hdl);
+BOOL sound_inpcmlock(void);
 
 #if defined(SUPPORT_WAVEREC)
 BOOL sound_recstart(const OEMCHAR *filename);

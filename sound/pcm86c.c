@@ -140,6 +140,9 @@ void SOUNDCALL pcm86gen_checkbuf(void) {
 	long	bufs;
 	UINT32	past;
 
+	if (sound_inpcmlock()) {
+		return;				// sound thread: the next sound_sync() does it
+	}
 	past = CPU_CLOCK + CPU_BASECLOCK - CPU_REMCLOCK;
 	past <<= 6;
 	past -= pcm86.lastclock;

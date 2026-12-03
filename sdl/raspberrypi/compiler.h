@@ -120,7 +120,7 @@ typedef	unsigned char	BYTE;
 #define	SDL_main			main
 
 #define	VERMOUTH_LIB
-// #define	SOUND_CRITICAL
+#define	SOUND_CRITICAL
 
 #define	SUPPORT_UTF8
 

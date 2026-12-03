@@ -81,7 +81,7 @@ UINT soundmng_create(UINT rate, UINT ms) {
 	fmt.callback = sound_play_cb;
 	if (SDL_OpenAudio(&fmt, NULL) < 0) {
 		fprintf(stderr, "Error: SDL_OpenAudio: %s\n", SDL_GetError());
-		return(FAILURE);
+		goto smcre_err2;			// (0 = no sound; FAILURE would be 1 sample)
 	}
 #if defined(VERMOUTH_LIB)
 	vermouth_module = midimod_create(rate);

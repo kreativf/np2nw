@@ -144,7 +144,7 @@ typedef	unsigned long long	UINT64;
 #define	SDL_main			main
 
 #define	VERMOUTH_LIB
-// #define	SOUND_CRITICAL
+#define	SOUND_CRITICAL
 
 #define	SUPPORT_UTF8
 
