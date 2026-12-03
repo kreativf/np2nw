@@ -107,6 +107,7 @@ ia32_setextsize(UINT32 size)
 	if (CPU_EXTMEM == NULL) {
 		CPU_EXTLIMIT16 = 0x100000;	/* not 0: the fast paths subtract from it */
 	}
+	paging_dropshortcuts();
 	CPU_EMSPTR[0] = mem + 0xc0000;
 	CPU_EMSPTR[1] = mem + 0xc4000;
 	CPU_EMSPTR[2] = mem + 0xc8000;

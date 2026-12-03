@@ -28,6 +28,7 @@
 
 #include "memory.h"
 #include "segments.h"
+#include "shortcut.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -93,8 +94,18 @@ cpu_codefetch_ptr(UINT32 offset, UINT len)
 
 	addr = CPU_STAT_CS_BASE + offset;
 	if (CPU_STAT_PM) {
-		if (CPU_STAT_PAGING || (offset > CPU_STAT_CS_LIMIT - (len - 1)))
+		if (offset > CPU_STAT_CS_LIMIT - (len - 1))
 			return NULL;
+		if (CPU_STAT_PAGING) {
+#if defined(IA32_PAGING_SHORTCUT)
+			UINT32 pos = addr - codepage.laddr;
+			if ((pos <= 0x1000 - len) && (codepage.mode == CPU_STAT_USER_MODE)) {
+				PAGING_VERIFY(addr, len, (1 << 1) | CPU_STAT_USER_MODE, codepage.host + pos);
+				return codepage.host + pos;
+			}
+#endif
+			return NULL;
+		}
 	}
 	if (addr < CPU_MEMREADMAX - (len - 1))
 		return mem + addr;

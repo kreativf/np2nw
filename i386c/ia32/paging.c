@@ -197,6 +197,78 @@ static void MEMCALL tlb_update(UINT32 laddr, UINT entry, int ucrw);
 static UINT32 MEMCALL paging(UINT32 laddr, int ucrw);
 
 /*
+ * shortcuts
+ */
+#if defined(IA32_PAGING_SHORTCUT)
+CODEPAGE codepage = { 0, NULL, CODEPAGE_NONE };
+
+void
+paging_dropshortcuts(void)
+{
+
+	codepage.mode = CODEPAGE_NONE;
+}
+
+/* the page in host memory, NULL: not plain RAM (VRAM, ROM, EMS, devices) */
+static UINT8 *
+hostpage(UINT32 paddr)
+{
+
+	paddr &= CPU_PTE_BASEADDR_MASK;
+	if (paddr < 0xa0000)
+		return mem + paddr;
+	paddr &= CPU_ADRSMASK;
+	if ((paddr >= USE_HIMEM) && (paddr <= CPU_EXTLIMIT16 - CPU_PAGE_SIZE))
+		return CPU_EXTMEMBASE + paddr;
+	return NULL;
+}
+
+/* an access was just found to be allowed */
+static INLINE void
+setshortcut(UINT32 laddr, UINT32 paddr, int ucrw)
+{
+	UINT8 *host;
+
+	if (ucrw & CPU_PAGE_CODE) {
+		host = hostpage(paddr);
+		if (host != NULL) {
+			codepage.laddr = laddr & CPU_PTE_BASEADDR_MASK;
+			codepage.host = host;
+			codepage.mode = ucrw & CPU_PAGE_USER_MODE;
+		}
+	}
+}
+
+#if defined(IA32_PAGING_VERIFY)
+UINT64 paging_verified;
+
+void
+paging_verify(UINT32 laddr, UINT len, int ucrw, const UINT8 *host)
+{
+	struct tlb_entry *ep;
+	UINT i;
+
+	ep = tlb_lookup(laddr, ucrw);
+	if ((ep == NULL) || (hostpage(ep->paddr) == NULL) ||
+	    ((laddr & CPU_PAGE_MASK) + len > CPU_PAGE_SIZE) ||
+	    (hostpage(ep->paddr) + (laddr & CPU_PAGE_MASK) != host)) {
+		fprintf(stderr, "paging_verify: laddr %08x len %u ucrw %x\n", laddr, len, ucrw);
+		abort();
+	}
+	for (i = 0; i < len; i++) {
+		if (host[i] != memp_read8(ep->paddr + (laddr & CPU_PAGE_MASK) + i)) {
+			fprintf(stderr, "paging_verify: data at %08x\n", laddr + i);
+			abort();
+		}
+	}
+	paging_verified++;
+}
+#endif
+#else
+#define	setshortcut(laddr, paddr, ucrw)
+#endif
+
+/*
  * linear memory access
  */
 /* RMW */
@@ -654,8 +726,10 @@ paging(UINT32 laddr, int ucrw)
 	UINT err;
 
 	ep = tlb_lookup(laddr, ucrw);
-	if (ep != NULL)
+	if (ep != NULL) {
+		setshortcut(laddr, ep->paddr, ucrw);
 		return ep->paddr + (laddr & CPU_PAGE_MASK);
+	}
 
 	pde_addr = CPU_STAT_PDE_BASE + ((laddr >> 20) & 0xffc);
 	pde = cpu_memoryread_d(pde_addr);
@@ -712,6 +786,7 @@ paging(UINT32 laddr, int ucrw)
 	}
 
 	tlb_update(laddr, pte, (bit & (CPU_PTE_WRITABLE|CPU_PTE_USER_MODE)) + ((ucrw & CPU_PAGE_CODE) ? 1 : 0));
+	setshortcut(laddr, paddr, ucrw);
 
 	return paddr;
 
@@ -769,6 +844,7 @@ tlb_init(void)
 {
 
 	memset(tlb, 0, sizeof(tlb));
+	paging_dropshortcuts();
 }
 
 void MEMCALL
@@ -782,6 +858,7 @@ tlb_flush(BOOL allflush)
 		tlb_init();
 		return;
 	}
+	paging_dropshortcuts();
 
 	for (n = 0; n < NTLB; n++) {
 		for (i = 0; i < NENTRY ; i++) {
@@ -801,6 +878,7 @@ tlb_flush_page(UINT32 laddr)
 	int n;
 
 	idx = (laddr >> TLB_ENTRY_SHIFT) & TLB_ENTRY_MASK;
+	paging_dropshortcuts();
 
 	for (n = 0; n < NTLB; n++) {
 		ep = &tlb[n].entry[idx];
@@ -859,4 +937,10 @@ tlb_update(UINT32 laddr, UINT entry, int bit)
 	TLB_SET_TAG_ADDR(ep, laddr);
 	TLB_SET_TAG_FLAGS(ep, entry, bit);
 	ep->paddr = entry & CPU_PTE_BASEADDR_MASK;
+#if defined(IA32_PAGING_SHORTCUT)
+	if (n) {
+		codepage.mode = CODEPAGE_NONE;
+	}
+#endif
 }
+

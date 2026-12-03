@@ -101,6 +101,7 @@ ia32a20enable(BOOL enable)
 {
 
 	CPU_ADRSMASK = (enable)?0xffffffff:0x00ffffff;
+	paging_dropshortcuts();
 }
 
 void
