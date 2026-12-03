@@ -42,6 +42,7 @@ static void IOOUTCALL pcm86_oa468(UINT port, REG8 val) {
 
 //	TRACEOUT(("86pcm out %.4x %.2x", port, val));
 	sound_sync();
+	pcm86_advance();
 	xchgbit = pcm86.fifo ^ val;
 	// バッファリセット判定
 	if ((xchgbit & 8) && (val & 8)) {
@@ -84,6 +85,7 @@ static void IOOUTCALL pcm86_oa46a(UINT port, REG8 val) {
 
 //	TRACEOUT(("86pcm out %.4x %.2x", port, val));
 	sound_sync();
+	pcm86_advance();
 	if (pcm86.fifo & 0x20) {
 #if 1
 		if (val != 0xff) {
@@ -113,6 +115,7 @@ static void IOOUTCALL pcm86_oa46c(UINT port, REG8 val) {
 
 //	TRACEOUT(("86pcm out %.4x %.2x", port, val));
 #if 1
+	pcm86_advance();
 	if (pcm86.virbuf < PCM86_LOGICALBUF) {
 		pcm86.virbuf++;
 	}

@@ -78,6 +78,11 @@ void pcm86_reset(void);
 void pcm86gen_update(void);
 void pcm86_setpcmrate(REG8 val);
 void pcm86_setnextintr(void);
+#if defined(SUPPORT_PC9821)
+void pcm86_advance(void);
+#else
+#define	pcm86_advance()
+#endif
 
 void SOUNDCALL pcm86gen_checkbuf(void);
 void SOUNDCALL pcm86gen_getpcm(void *hdl, SINT32 *pcm, UINT count);

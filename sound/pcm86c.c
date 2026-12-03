@@ -68,23 +68,33 @@ void pcm86_setpcmrate(REG8 val) {
 	}
 }
 
+#if defined(SUPPORT_PC9821)
+/* The FIFO empties in emulated time. sound_sync() is not enough for that: it
+ * does nothing without sound, or while the mixing buffer is full */
+void pcm86_advance(void) {
+
+	UINT32	past;
+
+	if (!(pcm86.fifo & 0x80)) {
+		return;
+	}
+	past = CPU_CLOCK + CPU_BASECLOCK - CPU_REMCLOCK;
+	past <<= 6;
+	past -= pcm86.lastclock;
+	if (past >= pcm86.stepclock) {
+		past = past / pcm86.stepclock;
+		pcm86.lastclock += (past * pcm86.stepclock);
+		RECALC_NOWCLKWAIT(past);
+	}
+}
+#endif
+
 void pcm86_cb(NEVENTITEM item) {
 
 	if (pcm86.reqirq) {
 		sound_sync();
 #if defined(SUPPORT_PC9821)
-		/* the FIFO empties in emulated time, even when sound_sync() has nothing to do */
-		if (pcm86.fifo & 0x80) {
-			UINT32	past;
-			past = CPU_CLOCK + CPU_BASECLOCK - CPU_REMCLOCK;
-			past <<= 6;
-			past -= pcm86.lastclock;
-			if (past >= pcm86.stepclock) {
-				past = past / pcm86.stepclock;
-				pcm86.lastclock += (past * pcm86.stepclock);
-				RECALC_NOWCLKWAIT(past);
-			}
-		}
+		pcm86_advance();
 #endif
 //		RECALC_NOWCLKP;
 		if (pcm86.virbuf <= pcm86.fifosize) {
@@ -127,9 +137,12 @@ void pcm86_setnextintr(void) {
 		}
 #if defined(SUPPORT_PC9821)
 		else if (pcm86.reqirq) {
-			/* already at or below the threshold: interrupt at once, as the
-			 * game's handler may have refilled less than the threshold */
-			nevent_set(NEVENT_86PCM, 1, pcm86_cb, NEVENT_ABSOLUTE);
+			/* Already at or below the threshold: the handler refilled too
+			 * little or too late. The board compares when it takes a sample,
+			 * so this takes a sample period; at once would hit the handler
+			 * that has just enabled the interrupt again and not returned yet */
+			nevent_set(NEVENT_86PCM, (pcm86.stepclock >> 6) + 1, pcm86_cb,
+														NEVENT_ABSOLUTE);
 		}
 #endif
 	}
@@ -183,6 +196,7 @@ BOOL pcm86gen_intrq(void) {
 	}
 	if (pcm86.fifo & 0x20) {
 		sound_sync();
+		pcm86_advance();
 		if ((pcm86.reqirq) && (pcm86.virbuf <= pcm86.fifosize)) {
 			pcm86.reqirq = 0;
 			pcm86.irqflag = 1;
