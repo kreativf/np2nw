@@ -72,6 +72,20 @@ void pcm86_cb(NEVENTITEM item) {
 
 	if (pcm86.reqirq) {
 		sound_sync();
+#if defined(SUPPORT_PC9821)
+		/* the FIFO empties in emulated time, even when sound_sync() has nothing to do */
+		{
+			UINT32	past;
+			past = CPU_CLOCK + CPU_BASECLOCK - CPU_REMCLOCK;
+			past <<= 6;
+			past -= pcm86.lastclock;
+			if (past >= pcm86.stepclock) {
+				past = past / pcm86.stepclock;
+				pcm86.lastclock += (past * pcm86.stepclock);
+				RECALC_NOWCLKWAIT(past);
+			}
+		}
+#endif
 //		RECALC_NOWCLKP;
 		if (pcm86.virbuf <= pcm86.fifosize) {
 			pcm86.reqirq = 0;
@@ -111,6 +125,13 @@ void pcm86_setnextintr(void) {
 			clk *= pccore.multiple;
 			nevent_set(NEVENT_86PCM, clk, pcm86_cb, NEVENT_ABSOLUTE);
 		}
+#if defined(SUPPORT_PC9821)
+		else if (pcm86.reqirq) {
+			/* already at or below the threshold: interrupt at once, as the
+			 * game's handler may have refilled less than the threshold */
+			nevent_set(NEVENT_86PCM, 1, pcm86_cb, NEVENT_ABSOLUTE);
+		}
+#endif
 	}
 }
 
