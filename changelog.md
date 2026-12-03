@@ -35,6 +35,20 @@ Games that use a 32-bit DOS extender, and games under VEM486, run with paging on
 
 Without sound at x4: 52.2 fps before, 56.4 fps with the shortcuts.
 
+**Ordinary games** (no drawing, medians of 3 to 6 clean runs, fps; all screenshots the same in all builds)
+
+| Game, build | before | review fixes | with the shortcuts |
+|---|---|---|---|
+| Farland Story 1, 386 | 217 | 234 | 236 |
+| Dinosaur, 386 | 212 | 229 | 230 |
+| Lord Monarch, 386 | 243 | 257 | 258 |
+| Farland Story 1, 9821 | 200 | 229 | 231 |
+| Dinosaur, 9821 | 200 | 220 | 215 |
+| Lord Monarch, 9821 | 234 | 256 | 259 |
+| Farland Story 1 / Dinosaur / Lord Monarch, 286 | 402 / 345 / 383 | 432 / 371 / 414 | – |
+
+The gain of the review fixes in ordinary games is the sound conversion. The one loss, Dinosaur in the 9821 build (-2.6 % against the review build, +7 % against before), is not explained; paging is off there.
+
 ---
 
 ## 2026-12-03: Review: bugs fixed, sound conversion (not released)
