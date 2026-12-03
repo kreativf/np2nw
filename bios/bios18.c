@@ -415,7 +415,7 @@ static REG8 bios0x18_31al(void) {
 
 	UINT8	rate;
 
-	rate = 0x08 + ((gdc.display >> (GDCDISP_31 - 5)) & 4);
+	rate = 0x08 + ((gdc.display >> (GDCDISP_31 - 2)) & 4);
 	return(rate);
 }
 
