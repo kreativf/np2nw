@@ -1,5 +1,6 @@
 /* damaged cue sheets, random ATAPI traffic, ejecting in the middle of a transfer */
 #include "boot.h"
+#include <sys/stat.h>
 static void readall(void) {
 	_SXSIDEV *s = sxsi_getptr(2); UINT8 raw[2352], buf[4096]; long p, n; UINT t; CDTRK k;
 	n = s->totals; k = sxsicd_gettrk(s, &t);
@@ -30,7 +31,7 @@ static void cues(void) {
 int main(void) {
 	int i, j, n, data = 0; UINT8 c[12];
 	static const UINT8 ops[] = {0,3,0x12,0x1b,0x1e,0x25,0x28,0x2b,0x42,0x43,0x45,0x46,0x47,0x4b,0x4e,0x55,0x5a,0xa5,0xa8,0xb9,0xbd,0xbe,0xff};
-	makecd(); boot("t.cue", 22050);
+	unlink("t.bin"); makecd(); chmod("t.bin", 0444); boot("t.cue", 22050);	/* a write-protected image */
 	CHECK(sxsi_getfilename(2));
 	for (i=0; i<60000; i++) {
 		iocore_out8(0x432, 1); iocore_out8(0x64c, 0xa0);

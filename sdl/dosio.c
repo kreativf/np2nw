@@ -42,9 +42,18 @@ FILEH file_open_rb(const char *path) {
 #if defined(WIN32) && defined(OSLANG_EUC)
 	char	sjis[MAX_PATH];
 	codecnv_euctosjis(sjis, sizeof(sjis), path, (UINT)-1);
-	return(fopen(sjis, "rb+"));
+	return(fopen(sjis, "rb"));
 #else
-	return(fopen(path, "rb+"));
+	FILE		*fh;
+	struct stat	sb;
+
+	// read only: works for write-protected files; a directory is no file
+	fh = fopen(path, "rb");
+	if ((fh != NULL) && (fstat(fileno(fh), &sb) == 0) && (S_ISDIR(sb.st_mode))) {
+		fclose(fh);
+		fh = NULL;
+	}
+	return(fh);
 #endif
 }
 
@@ -210,7 +219,7 @@ short file_delete_c(const char *path) {
 short file_attr_c(const char *path) {
 
 	file_cpyname(curfilep, path, sizeof(curpath) - (curfilep - curpath));
-	return(file_attr_c(curpath));
+	return(file_attr(curpath));
 }
 
 #if defined(WIN32)
