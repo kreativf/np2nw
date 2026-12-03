@@ -9,8 +9,10 @@
 
 #if defined(SUPPORT_PC9821)
 typedef	unsigned int	PALNUM;
+#define	BMP_PALS		NP2PAL_EXTEND
 #else
 typedef	unsigned char	PALNUM;
+#define	BMP_PALS		NP2PAL_TOTAL
 #endif
 
 typedef union {
@@ -96,9 +98,9 @@ SCRNBMP scrnbmp(void) {
 	UINT8	*q;
 	PALNUM	*s;
 	UINT	pals;
-	BMPPAL	pal[NP2PAL_TOTAL];
-	PALNUM	remap[NP2PAL_TOTAL];
-	UINT8	remapflg[NP2PAL_TOTAL];
+	BMPPAL	pal[BMP_PALS];
+	PALNUM	remap[BMP_PALS];
+	UINT8	remapflg[BMP_PALS];
 	int		x;
 	int		y;
 	PALNUM	col;
