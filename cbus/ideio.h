@@ -184,6 +184,8 @@ void ideio_reset(const NP2CFG *pConfig);
 void ideio_bind(void);
 BOOL ideio_hascd(void);
 void ideio_biosset(void);
+void ideio_stateloaded(void);
+void ideio_stopaudio(IDEDRV drv);
 void ideio_notify(REG8 sxsidrv, UINT action);
 
 #ifdef __cplusplus

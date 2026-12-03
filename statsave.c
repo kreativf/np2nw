@@ -215,7 +215,7 @@ static int statflag_readsection(SFFILEH sffh) {
 int statflag_read(STFLAGH sfh, void *buf, UINT size) {
 
 	if ((sfh == NULL) || (buf == NULL) ||
-		((sfh->pos + size) > sfh->hdr.size)) {
+		(sfh->pos > sfh->hdr.size) || (size > (sfh->hdr.size - sfh->pos))) {
 		goto sfr_err;
 	}
 	if (size) {
@@ -408,6 +408,10 @@ static int statflag_checkpath(STFLAGH sfh, const OEMCHAR *dvname) {
 	DOSTIME		dostime;
 
 	ret = statflag_read(sfh, &sp, sizeof(sp));
+	if (ret != STATFLAG_SUCCESS) {
+		return(ret);
+	}
+	sp.path[NELEMENTS(sp.path) - 1] = '\0';
 	if (sp.path[0]) {
 		fh = file_open_rb(sp.path);
 		if (fh != FILEH_INVALID) {
@@ -656,6 +660,9 @@ static int nevent_read(STFLAGH sfh, UINT *tbl, UINT *pos) {
 	UINT		num;
 
 	ret = statflag_read(sfh, &nit, sizeof(nit));
+	if (ret != STATFLAG_SUCCESS) {
+		return(ret);
+	}
 
 	for (i=0; i<NELEMENTS(evtnum); i++) {
 		if (nit.id == evtnum[i].id) {
@@ -670,7 +677,7 @@ static int nevent_read(STFLAGH sfh, UINT *tbl, UINT *pos) {
 		if (NUM2PROC(nevent.item[num].proc, evtproc)) {
 			ret |= STATFLAG_WARNING;
 		}
-		else {
+		else if (*pos < NEVENT_MAXEVENTS) {
 			tbl[*pos] = num;
 			(*pos)++;
 		}
@@ -691,6 +698,11 @@ static int flagload_evt(STFLAGH sfh, const SFENTRY *tbl) {
 
 	nevent.readyevents = 0;
 	nevent.waitevents = 0;
+	if ((ret != STATFLAG_SUCCESS) ||
+		(nevt.readyevents > NEVENT_MAXEVENTS) ||
+		(nevt.waitevents > NEVENT_MAXEVENTS)) {
+		return(STATFLAG_FAILURE);
+	}
 
 	for (i=0; i<nevt.readyevents; i++) {
 		ret |= nevent_read(sfh, nevent.level, &nevent.readyevents);
@@ -971,6 +983,9 @@ static int flagload_fm(STFLAGH sfh, const SFENTRY *t) {
 	}
 	if (saveflg & FLAG_PCM86) {
 		ret |= statflag_read(sfh, &pcm86, sizeof(pcm86));
+		pcm86.wrtpos &= PCM86_BUFMSK;
+		pcm86.stepbit &= 3;
+		pcm86.stepmask = (1 << pcm86.stepbit) - 1;
 	}
 	if (saveflg & FLAG_CS4231) {
 		ret |= statflag_read(sfh, &cs4231, sizeof(cs4231));
@@ -1036,7 +1051,8 @@ static int flagload_fdd(STFLAGH sfh, const SFENTRY *tbl) {
 	ret = STATFLAG_SUCCESS;
 	for (i=0; i<4; i++) {
 		ret |= statflag_read(sfh, &sp, sizeof(sp));
-		if (sp.path[0]) {
+		sp.path[NELEMENTS(sp.path) - 1] = '\0';
+		if ((ret == STATFLAG_SUCCESS) && (sp.path[0])) {
 			fdd_set(i, sp.path, sp.ftype, sp.readonly);
 		}
 	}
@@ -1129,6 +1145,10 @@ static int flagload_sxsi(STFLAGH sfh, const SFENTRY *tbl) {
 		sxsi_setdevtype(drv, sds.ide[i]);
 		if (sds.ide[i] != SXSIDEV_NC) {
 			ret |= statflag_read(sfh, &sp, sizeof(sp));
+			if (ret != STATFLAG_SUCCESS) {
+				return(ret);
+			}
+			sp.path[NELEMENTS(sp.path) - 1] = '\0';
 			sxsi_devopen(drv, sp.path);
 		}
 	}
@@ -1137,6 +1157,10 @@ static int flagload_sxsi(STFLAGH sfh, const SFENTRY *tbl) {
 		sxsi_setdevtype(drv, sds.scsi[i]);
 		if (sds.scsi[i] != SXSIDEV_NC) {
 			ret |= statflag_read(sfh, &sp, sizeof(sp));
+			if (ret != STATFLAG_SUCCESS) {
+				return(ret);
+			}
+			sp.path[NELEMENTS(sp.path) - 1] = '\0';
 			sxsi_devopen(drv, sp.path);
 		}
 	}
@@ -1551,6 +1575,9 @@ const SFENTRY	*tblterm;
 	statflag_close(sffh);
 
 	// I/Oì‚è’¼‚µ
+#if defined(SUPPORT_IDEIO)
+	ideio_stateloaded();
+#endif
 	MEMM_ARCH((pccore.model & PCMODEL_EPSON)?1:0);
 	iocore_build();
 	iocore_bind();

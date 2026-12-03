@@ -158,6 +158,18 @@ static void cmdabort(IDEDRV drv) {
 	setintr(drv);
 }
 
+// (locked: the sound thread may be reading the image file for CD audio)
+void ideio_stopaudio(IDEDRV drv) {
+
+	SNDCSEC_ENTER;
+	ideio.daplaying &= ~(1 << (drv->sxsidrv & 3));
+	if ((drv->daflag == 0x11) || (drv->daflag == 0x12)) {
+		drv->daflag = 0x15;
+	}
+	drv->dabufrem = 0;
+	SNDCSEC_LEAVE;
+}
+
 static void drvreset(IDEDRV drv) {
 
 	if (drv->device == IDETYPE_CDROM) {
@@ -431,6 +443,7 @@ static void IOOUTCALL ideio_o64e(UINT port, REG8 dat) {
 	switch(dat) {
 		case 0x08:		// device reset
 			TRACEOUT(("ideio: device reset"));
+			ideio_stopaudio(drv);
 			drvreset(drv);
 			drv->error = 0x01;
 			dev = getidedev();
@@ -656,6 +669,8 @@ static void IOOUTCALL ideio_o74c(UINT port, REG8 dat) {
 	dev->drv[1].ctrl = dat;
 	if (modify & IDECTRL_SRST) {
 		if (dat & IDECTRL_SRST) {
+			ideio_stopaudio(&dev->drv[0]);
+			ideio_stopaudio(&dev->drv[1]);
 			dev->drv[0].status = 0;
 			dev->drv[0].error = 0;
 			dev->drv[1].status = 0;
@@ -1126,6 +1141,32 @@ void ideio_reset(const NP2CFG *pConfig) {
 	}
 
 	(void)pConfig;
+}
+
+// the state comes from a file: keep positions and indexes in range
+void ideio_stateloaded(void) {
+
+	UINT	i;
+	IDEDRV	drv;
+
+	for (i=0; i<4; i++) {
+		drv = ideio.dev[i >> 1].drv + (i & 1);
+		drv->sxsidrv = (UINT8)i;
+		drv->bufsize = min(drv->bufsize, IDEIO_BUFSIZE_MAX);
+		drv->bufend = min(drv->bufend, drv->bufsize);
+		drv->bufpos = min(drv->bufpos, drv->bufsize);
+		if (drv->bufpos >= drv->bufend) {
+			drv->status &= ~IDESTAT_DRQ;
+		}
+		drv->dabufrem = min(drv->dabufrem, sizeof(drv->dabuf) / 4);
+		// the disc may have changed or gone
+		if ((drv->device == IDETYPE_CDROM) &&
+			(sxsi_getdevtype((REG8)i) != SXSIDEV_CDROM)) {
+			drv->device = IDETYPE_NONE;
+		}
+	}
+	ideio.dev[0].drivesel &= 1;
+	ideio.dev[1].drivesel &= 1;
 }
 
 BOOL ideio_hascd(void) {

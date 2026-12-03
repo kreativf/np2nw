@@ -140,17 +140,7 @@ static SXSIDEV getdisc(IDEDRV drv) {
 	return(sxsi);
 }
 
-// (locked: the sound thread may be reading the image file for CD audio)
-static void stopaudio(IDEDRV drv) {
-
-	SNDCSEC_ENTER;
-	ideio.daplaying &= ~(1 << (drv->sxsidrv & 3));
-	if ((drv->daflag == 0x11) || (drv->daflag == 0x12)) {
-		drv->daflag = 0x15;
-	}
-	drv->dabufrem = 0;
-	SNDCSEC_LEAVE;
-}
+#define	stopaudio	ideio_stopaudio
 
 static UINT32 get32(const UINT8 *p) {
 
