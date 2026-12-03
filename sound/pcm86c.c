@@ -169,6 +169,11 @@ void SOUNDCALL pcm86gen_checkbuf(void) {
 	if (bufs < 0) {									// ˆ——Ž‚¿‚Ä‚éc
 		bufs &= ~3;
 		pcm86.virbuf += bufs;
+#if defined(SUPPORT_PC9821)
+		/* Only through the event: this may run inside a write to A468h that
+		 * clears the interrupt flag, and the interrupt would be lost */
+		pcm86_setnextintr();
+#else
 		if (pcm86.virbuf <= pcm86.fifosize) {
 			pcm86.reqirq = 0;
 			pcm86.irqflag = 1;
@@ -177,6 +182,7 @@ void SOUNDCALL pcm86gen_checkbuf(void) {
 		else {
 			pcm86_setnextintr();
 		}
+#endif
 	}
 	else {
 		bufs -= PCM86_EXTBUF;
