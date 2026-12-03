@@ -18,6 +18,9 @@ void kmsdisp_close(void);
 int kmsdisp_active(void);
 double kmsdisp_scale(void);
 unsigned kmsdisp_flips(void);
+#if defined(SUPPORT_PC9821)
+void kmsdisp_setheight(int srch);
+#endif
 void kmsdisp_dirty(int y0, int y1);
 void kmsdisp_dirtylines(const unsigned char *dirty, int lines, int step);
 void kmsdisp_present(const void *pixels, int pitch);

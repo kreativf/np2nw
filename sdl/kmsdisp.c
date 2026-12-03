@@ -47,6 +47,9 @@ typedef struct {
 	uint32_t	size;
 	uint8_t		*map;
 	uint8_t		dirty[KMS_MAXH];	/* source lines changed since this buffer was drawn */
+#if defined(SUPPORT_PC9821)
+	int			clear;		/* the picture size changed: clear the borders first */
+#endif
 } KMSBUF;
 
 static struct {
@@ -57,6 +60,9 @@ static struct {
 	drmModeModeInfo	mode;
 	drmModeCrtc		*saved;
 	int				scale;		/* KMSDISP_SMOOTH / SHARP / UNSCALED */
+#if defined(SUPPORT_PC9821)
+	int				scale400;	/* the same for 400-line screens */
+#endif
 	int				srcw, srch;
 	int				dstx, dsty;	/* top left of the picture on the panel */
 	KMSBUF			buf[KMS_NBUF];
@@ -407,6 +413,9 @@ int kmsdisp_open(int srcw, int srch, int scale) {
 		goto kd_err;
 	}
 	kms.scale = scale;
+#if defined(SUPPORT_PC9821)
+	kms.scale400 = scale;
+#endif
 	kms.srcw = srcw;
 	kms.srch = srch;
 	kms.dstx = (w - dw) / 2;
@@ -500,6 +509,37 @@ unsigned kmsdisp_flips(void) {
 }
 
 
+/* ---- 400 / 480 line screens ---- */
+
+#if defined(SUPPORT_PC9821)
+/* 480 lines do not fit the panel at 1.5x: they are shown 1:1 */
+void kmsdisp_setheight(int srch) {
+
+	int		w, h, i;
+
+	if ((kms.fd < 0) || (srch == kms.srch) || (srch > KMS_MAXH) || (srch & 1) ||
+		(srch > kms.mode.vdisplay)) {
+		return;
+	}
+	kms.scale = (srch > 400) ? KMSDISP_UNSCALED : kms.scale400;
+	kms.srch = srch;
+	w = kms.srcw;
+	h = srch;
+	if (kms.scale != KMSDISP_UNSCALED) {
+		w = w * 3 / 2;
+		h = h * 3 / 2;
+	}
+	kms.dstx = (kms.mode.hdisplay - w) / 2;
+	kms.dsty = (kms.mode.vdisplay - h) / 2;
+	for (i=0; i<KMS_NBUF; i++) {
+		memset(kms.buf[i].dirty, 1, sizeof(kms.buf[i].dirty));
+		kms.buf[i].clear = 1;
+	}
+	kms.anydirty = 1;
+}
+#endif
+
+
 /* ---- dirty lines ---- */
 
 void kmsdisp_dirty(int y0, int y1) {
@@ -550,6 +590,12 @@ static void draw(KMSBUF *b, const uint8_t *src, int spitch) {
 	uint8_t	*base;
 	int		y;
 
+#if defined(SUPPORT_PC9821)
+	if (b->clear) {
+		memset(b->map, 0, b->size);
+		b->clear = 0;
+	}
+#endif
 	base = b->map + kms.dsty * b->pitch + kms.dstx * 2;
 	if (kms.scale == KMSDISP_UNSCALED) {
 		for (y=0; y<kms.srch; y++) {

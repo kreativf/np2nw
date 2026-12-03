@@ -11,6 +11,14 @@
 #include	"menubase.h"
 
 
+/* PC-9821: 640x480 modes. The surface is always 480 lines high; with 400-line
+ * modes only the first 400 are used and shown */
+#if defined(SUPPORT_PC9821)
+#define	SCRN_MAXH	480
+#else
+#define	SCRN_MAXH	400
+#endif
+
 typedef struct {
 	BOOL		enable;
 	int			width;
@@ -182,6 +190,9 @@ BOOL scrnmng_create(int width, int height) {
 	if (kms_want()) {
 		scrnmng_kms = kms_init(width, height);
 	}
+#if defined(SUPPORT_PC9821)
+	height = SCRN_MAXH;
+#endif
 	if (SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_TIMER) < 0) {
 		fprintf(stderr, "Error: SDL_Init: %s\n", SDL_GetError());
 		return(FAILURE);
@@ -283,6 +294,22 @@ void scrnmng_setwidth(int posx, int width) {
 
 void scrnmng_setheight(int posy, int height) {
 
+#if defined(SUPPORT_PC9821)
+	SDL_Surface	*surface;
+
+	if ((scrnstat.height > 400) != (height > 400)) {
+		if (scrnmng_kms) {
+			kmsdisp_setheight((height > 400) ? 480 : 400);
+		}
+		surface = SDL_GetVideoSurface();
+		if ((surface != NULL) && (scrnmng.vram == NULL) &&
+			(SDL_LockSurface(surface) == 0)) {
+			memset(surface->pixels, 0, surface->pitch * surface->h);
+			SDL_UnlockSurface(surface);
+		}
+		scrndraw_changepalette();		/* all lines are redrawn */
+	}
+#endif
 	scrnstat.height = height;
 }
 
@@ -309,7 +336,7 @@ const SCRNSURF *scrnmng_surflock(void) {
 		scrnsurf.bpp = scrnmng.vram->bpp;
 	}
 	scrnsurf.width = min(scrnstat.width, 640);
-	scrnsurf.height = min(scrnstat.height, 400);
+	scrnsurf.height = min(scrnstat.height, SCRN_MAXH);
 	scrnsurf.extend = 0;
 	return(&scrnsurf);
 }
@@ -404,7 +431,7 @@ const BYTE		*a;
 	rt.left = 0;
 	rt.top = 0;
 	rt.right = min(scrnstat.width, 640);
-	rt.bottom = min(scrnstat.height, 400);
+	rt.bottom = min(scrnstat.height, SCRN_MAXH);
 #if defined(SIZE_QVGA)
 	rt.right >>= 1;
 	rt.bottom >>= 1;
@@ -540,7 +567,11 @@ BOOL scrnmng_entermenu(SCRNMENU *smenu) {
 	}
 	scrndraw_redraw();
 	smenu->width = scrnmng.width;
+#if defined(SUPPORT_PC9821)
+	smenu->height = (scrnstat.height > 400) ? scrnmng.height : 400;
+#else
 	smenu->height = scrnmng.height;
+#endif
 	smenu->bpp = (scrnmng.bpp == 32)?24:scrnmng.bpp;
 	mousemng_showcursor();
 	return(SUCCESS);
