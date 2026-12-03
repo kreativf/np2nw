@@ -25,6 +25,18 @@ typedef struct {
 
 extern CODEPAGE codepage;
 
+/* data: one entry per DTLB entry */
+typedef struct {
+	UINT32	rtag;		/* linear page | mode: reading is allowed */
+	UINT32	wtag;		/* linear page | mode: writing is allowed */
+	UINT8	*base;		/* host address of linear address 0 (may be no valid pointer) */
+	UINT32	pad;
+} DATAPAGE;
+#define	DATAPAGES	64		/* = NENTRY */
+#define	DATAPAGE_NONE	0xffffffff	/* matches no linear page | mode */
+
+extern DATAPAGE datapage[DATAPAGES];
+
 void paging_dropshortcuts(void);
 
 #if defined(IA32_PAGING_VERIFY)

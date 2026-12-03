@@ -15,7 +15,7 @@
 #include "sound.h"
 #define CHECK(x) do { if (!(x)) { printf("line %d: %s\n", __LINE__, #x); exit(1); } } while (0)
 static UINT32 rnd_s = 1;
-static UINT32 rnd(void) { rnd_s = rnd_s * 1103515245 + 12345; return (rnd_s >> 8) & 0x7fffff; }
+static UINT32 rnd(void) { rnd_s ^= rnd_s << 13; rnd_s ^= rnd_s >> 17; rnd_s ^= rnd_s << 5; return rnd_s & 0x7fffffff; }
 static void boot(const char *cd, int hz) {
 	SDL_Init(SDL_INIT_VIDEO); dosio_init(); file_setcd("./");
 	np2cfg.samplingrate = hz; np2cfg.delayms = 40; np2cfg.SOUND_SW = 4; np2cfg.EXTMEM = 1; np2cfg.multiple = 4; np2cfg.baseclock = PCBASECLOCK25;

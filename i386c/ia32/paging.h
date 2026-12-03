@@ -146,6 +146,27 @@ void MEMCALL cpu_linear_memory_write_d(UINT32 laddr, UINT32 value, int ucrw);
 void MEMCALL cpu_linear_memory_write_q(UINT32 laddr, UINT64 value, int ucrw);
 void MEMCALL cpu_linear_memory_write_f(UINT32 laddr, const REG80 *value, int ucrw);
 
+#if defined(IA32_PAGING_SHORTCUT)
+/* where the data is in host memory, NULL: use the slow path */
+#if defined(__GNUC__)
+STATIC_INLINE __attribute__((always_inline)) UINT8 *
+#else
+STATIC_INLINE UINT8 *
+#endif
+datapage_ptr(UINT32 laddr, UINT len, int ucrw)
+{
+	const DATAPAGE *dp = datapage + ((laddr >> 12) & (DATAPAGES - 1));
+	UINT32 tag = (laddr & ~CPU_PAGE_MASK) | (ucrw & CPU_PAGE_USER_MODE);
+
+	if ((ucrw & CPU_PAGE_CODE) ||		/* has its own TLB */
+	    (((ucrw & CPU_PAGE_WRITE) ? dp->wtag : dp->rtag) != tag) ||
+	    ((len > 1) && ((laddr & CPU_PAGE_MASK) > CPU_PAGE_SIZE - len)))
+		return NULL;
+	PAGING_VERIFY(laddr, len, ucrw, dp->base + laddr);
+	return dp->base + laddr;
+}
+#endif
+
 /*
  * linear address memory access function with TLB
  */
@@ -162,6 +183,17 @@ cpu_lmemory_RMW_b(UINT32 laddr, UINT32 (CPUCALL *func)(UINT32, void *), void *ar
 		cpu_memorywrite_b(laddr, result);
 		return value;
 	}
+#if defined(IA32_PAGING_SHORTCUT)
+	{
+		UINT8 *p = datapage_ptr(laddr, 1, CPU_PAGE_WRITE_DATA | CPU_STAT_USER_MODE);
+		if (p != NULL) {
+			value = *p;
+			result = (*func)(value, arg);
+			*p = (UINT8)result;
+			return value;
+		}
+	}
+#endif
 	return cpu_memory_access_la_RMW_b(laddr, func, arg);
 }
 
@@ -177,6 +209,17 @@ cpu_lmemory_RMW_w(UINT32 laddr, UINT32 (CPUCALL *func)(UINT32, void *), void *ar
 		cpu_memorywrite_w(laddr, result);
 		return value;
 	}
+#if defined(IA32_PAGING_SHORTCUT)
+	{
+		UINT8 *p = datapage_ptr(laddr, 2, CPU_PAGE_WRITE_DATA | CPU_STAT_USER_MODE);
+		if (p != NULL) {
+			value = LOADINTELWORD(p);
+			result = (*func)(value, arg);
+			STOREINTELWORD(p, (UINT16)result);
+			return value;
+		}
+	}
+#endif
 	return cpu_memory_access_la_RMW_w(laddr, func, arg);
 }
 
@@ -192,6 +235,17 @@ cpu_lmemory_RMW_d(UINT32 laddr, UINT32 (CPUCALL *func)(UINT32, void *), void *ar
 		cpu_memorywrite_d(laddr, result);
 		return value;
 	}
+#if defined(IA32_PAGING_SHORTCUT)
+	{
+		UINT8 *p = datapage_ptr(laddr, 4, CPU_PAGE_WRITE_DATA | CPU_STAT_USER_MODE);
+		if (p != NULL) {
+			value = LOADINTELDWORD(p);
+			result = (*func)(value, arg);
+			STOREINTELDWORD(p, (UINT32)result);
+			return value;
+		}
+	}
+#endif
 	return cpu_memory_access_la_RMW_d(laddr, func, arg);
 }
 
@@ -202,6 +256,13 @@ cpu_lmemoryread_b(UINT32 laddr, int ucrw)
 
 	if (!CPU_STAT_PAGING)
 		return cpu_memoryread_b(laddr);
+#if defined(IA32_PAGING_SHORTCUT)
+	{
+		const UINT8 *p = datapage_ptr(laddr, 1, ucrw);
+		if (p != NULL)
+			return *p;
+	}
+#endif
 	return cpu_linear_memory_read_b(laddr, ucrw);
 }
 #define	cpu_lmemoryread(a,ucrw) cpu_lmemoryread_b((a),(ucrw))
@@ -212,6 +273,13 @@ cpu_lmemoryread_w(UINT32 laddr, int ucrw)
 
 	if (!CPU_STAT_PAGING)
 		return cpu_memoryread_w(laddr);
+#if defined(IA32_PAGING_SHORTCUT)
+	{
+		const UINT8 *p = datapage_ptr(laddr, 2, ucrw);
+		if (p != NULL)
+			return LOADINTELWORD(p);
+	}
+#endif
 	return cpu_linear_memory_read_w(laddr, ucrw);
 }
 
@@ -221,6 +289,13 @@ cpu_lmemoryread_d(UINT32 laddr, int ucrw)
 
 	if (!CPU_STAT_PAGING)
 		return cpu_memoryread_d(laddr);
+#if defined(IA32_PAGING_SHORTCUT)
+	{
+		const UINT8 *p = datapage_ptr(laddr, 4, ucrw);
+		if (p != NULL)
+			return LOADINTELDWORD(p);
+	}
+#endif
 	return cpu_linear_memory_read_d(laddr, ucrw);
 }
 
@@ -251,6 +326,15 @@ cpu_lmemorywrite_b(UINT32 laddr, UINT8 value, int ucrw)
 		cpu_memorywrite_b(laddr, value);
 		return;
 	}
+#if defined(IA32_PAGING_SHORTCUT)
+	{
+		UINT8 *p = datapage_ptr(laddr, 1, ucrw);
+		if (p != NULL) {
+			*p = value;
+			return;
+		}
+	}
+#endif
 	cpu_linear_memory_write_b(laddr, value, ucrw);
 }
 #define	cpu_lmemorywrite(a,v,ucrw) cpu_lmemorywrite_b((a),(v),(ucrw))
@@ -263,6 +347,15 @@ cpu_lmemorywrite_w(UINT32 laddr, UINT16 value, int ucrw)
 		cpu_memorywrite_w(laddr, value);
 		return;
 	}
+#if defined(IA32_PAGING_SHORTCUT)
+	{
+		UINT8 *p = datapage_ptr(laddr, 2, ucrw);
+		if (p != NULL) {
+			STOREINTELWORD(p, value);
+			return;
+		}
+	}
+#endif
 	cpu_linear_memory_write_w(laddr, value, ucrw);
 }
 
@@ -274,6 +367,15 @@ cpu_lmemorywrite_d(UINT32 laddr, UINT32 value, int ucrw)
 		cpu_memorywrite_d(laddr, value);
 		return;
 	}
+#if defined(IA32_PAGING_SHORTCUT)
+	{
+		UINT8 *p = datapage_ptr(laddr, 4, ucrw);
+		if (p != NULL) {
+			STOREINTELDWORD(p, value);
+			return;
+		}
+	}
+#endif
 	cpu_linear_memory_write_d(laddr, value, ucrw);
 }
 

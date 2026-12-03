@@ -12,6 +12,7 @@ out = os.path.join(top, 'obj', 'hosttest'); names = []
 while args:
     a = args.pop(0)
     if a == '-t': san = ['-fsanitize=thread']; out += '-tsan'
+    elif a == '-f': f = args.pop(0); san = san + [f]; out += f
     elif a == '-o': out = os.path.abspath(args.pop(0))
     else: names.append(a)
 tdir = os.path.join(top, 'tests')
@@ -48,12 +49,13 @@ for t in sorted(glob.glob(tdir + '/t_*.c')):
     n = os.path.basename(t)[2:-2]
     if names and n not in names: continue
     if ('tsan' in open(t).readline()) != ('-fsanitize=thread' in san): continue
-    r = subprocess.run(['gcc'] + fl + ['-no-pie', '-o', out + '/t_' + n, t] + objs + ['-lm', '-lSDL', '-lpthread'], capture_output=True, text=True)
+    r = subprocess.run(['gcc'] + fl + ['-no-pie', '-o', out + '/t_' + n, t] + objs + ['-lm', '-lSDL', '-lpthread'] + (['-Wl,--wrap=exception'] if n == 'paging' else []), capture_output=True, text=True)
     if r.returncode: sys.exit('LINK ' + n + '\n' + r.stderr[-3000:])
     w = out + '/work'; os.makedirs(w, exist_ok=True)
     env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', ASAN_OPTIONS='detect_leaks=0',
                UBSAN_OPTIONS='halt_on_error=1:print_stacktrace=1', TSAN_OPTIONS='exitcode=66:detect_deadlocks=0')
     r = subprocess.run([out + '/t_' + n], cwd=w, env=env, capture_output=True, text=True, timeout=300)
     print(('ok   ' if not r.returncode else 'FAIL ') + n, r.stdout.strip()[-400:])
+    if 'checked' in r.stderr: print(r.stderr.strip()[-60:])
     if r.returncode: bad = 1; print(r.stderr[:int(os.environ.get("ERRMAX", 3500))])
 sys.exit(bad)

@@ -201,12 +201,19 @@ static UINT32 MEMCALL paging(UINT32 laddr, int ucrw);
  */
 #if defined(IA32_PAGING_SHORTCUT)
 CODEPAGE codepage = { 0, NULL, CODEPAGE_NONE };
+DATAPAGE datapage[DATAPAGES];
 
 void
 paging_dropshortcuts(void)
 {
 
+	int i;
+
 	codepage.mode = CODEPAGE_NONE;
+	for (i = 0; i < DATAPAGES; i++) {
+		datapage[i].rtag = DATAPAGE_NONE;
+		datapage[i].wtag = DATAPAGE_NONE;
+	}
 }
 
 /* the page in host memory, NULL: not plain RAM (VRAM, ROM, EMS, devices) */
@@ -228,42 +235,33 @@ static INLINE void
 setshortcut(UINT32 laddr, UINT32 paddr, int ucrw)
 {
 	UINT8 *host;
+	DATAPAGE *dp;
+	UINT32 tag;
 
+	host = hostpage(paddr);
 	if (ucrw & CPU_PAGE_CODE) {
-		host = hostpage(paddr);
 		if (host != NULL) {
 			codepage.laddr = laddr & CPU_PTE_BASEADDR_MASK;
 			codepage.host = host;
 			codepage.mode = ucrw & CPU_PAGE_USER_MODE;
 		}
+		return;
+	}
+	if (host == NULL) {
+		return;
+	}
+	dp = &datapage[(laddr >> 12) & (DATAPAGES - 1)];
+	tag = (laddr & CPU_PTE_BASEADDR_MASK) | (ucrw & CPU_PAGE_USER_MODE);
+	if ((dp->wtag ^ tag) & CPU_PTE_BASEADDR_MASK) {
+		dp->wtag = DATAPAGE_NONE;	/* of another page */
+	}
+	dp->base = host - (laddr & CPU_PTE_BASEADDR_MASK);
+	dp->rtag = tag;
+	if (ucrw & CPU_PAGE_WRITE) {
+		dp->wtag = tag;
 	}
 }
 
-#if defined(IA32_PAGING_VERIFY)
-UINT64 paging_verified;
-
-void
-paging_verify(UINT32 laddr, UINT len, int ucrw, const UINT8 *host)
-{
-	struct tlb_entry *ep;
-	UINT i;
-
-	ep = tlb_lookup(laddr, ucrw);
-	if ((ep == NULL) || (hostpage(ep->paddr) == NULL) ||
-	    ((laddr & CPU_PAGE_MASK) + len > CPU_PAGE_SIZE) ||
-	    (hostpage(ep->paddr) + (laddr & CPU_PAGE_MASK) != host)) {
-		fprintf(stderr, "paging_verify: laddr %08x len %u ucrw %x\n", laddr, len, ucrw);
-		abort();
-	}
-	for (i = 0; i < len; i++) {
-		if (host[i] != memp_read8(ep->paddr + (laddr & CPU_PAGE_MASK) + i)) {
-			fprintf(stderr, "paging_verify: data at %08x\n", laddr + i);
-			abort();
-		}
-	}
-	paging_verified++;
-}
-#endif
 #else
 #define	setshortcut(laddr, paddr, ucrw)
 #endif
@@ -941,6 +939,35 @@ tlb_update(UINT32 laddr, UINT entry, int bit)
 	if (n) {
 		codepage.mode = CODEPAGE_NONE;
 	}
+	else {
+		datapage[idx].rtag = DATAPAGE_NONE;
+		datapage[idx].wtag = DATAPAGE_NONE;
+	}
 #endif
 }
 
+#if defined(IA32_PAGING_VERIFY)
+UINT64 paging_verified;
+
+void
+paging_verify(UINT32 laddr, UINT len, int ucrw, const UINT8 *host)
+{
+	struct tlb_entry *ep;
+	UINT i;
+
+	ep = tlb_lookup(laddr, ucrw);
+	if ((ep == NULL) || (hostpage(ep->paddr) == NULL) ||
+	    ((laddr & CPU_PAGE_MASK) + len > CPU_PAGE_SIZE) ||
+	    (hostpage(ep->paddr) + (laddr & CPU_PAGE_MASK) != host)) {
+		fprintf(stderr, "paging_verify: laddr %08x len %u ucrw %x tag %08x paddr %08x wp %x\n", laddr, len, ucrw, tlb[(ucrw & CPU_PAGE_CODE) ? 1 : 0].entry[(laddr >> 12) & 63].tag, tlb[(ucrw & CPU_PAGE_CODE) ? 1 : 0].entry[(laddr >> 12) & 63].paddr, CPU_STAT_WP);
+		abort();
+	}
+	for (i = 0; i < len; i++) {
+		if (host[i] != memp_read8(ep->paddr + (laddr & CPU_PAGE_MASK) + i)) {
+			fprintf(stderr, "paging_verify: data at %08x\n", laddr + i);
+			abort();
+		}
+	}
+	paging_verified++;
+}
+#endif
