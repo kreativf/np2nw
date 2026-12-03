@@ -22,7 +22,7 @@ A review of all changes since the direct KMS display, and of older parts that to
 **Serious**
 - **Sound thread and emulation shared data without a lock.** This could damage the event list, lose interrupts, read past the FM envelope table, or use freed memory when a CD was ejected (or a state saved) while it played music. Now locked; the sound thread no longer touches events or interrupts.
 - **386: a program could reach outside the emulated memory** with a 32-bit access to the last 3 bytes of the 4 GB address space, or with a block access that wraps around. Without extended memory, running code above 1 MB could crash the emulator.
-- **86 PCM (PC9821 build): music could stop for good.** The emulated buffer only emptied when the mixer had work. Psychic Detective's ending hung. Now it empties in emulated time on every access, and an interrupt for a late refill comes after one sample period. Found by the translations work.
+- **86 PCM (PC9821 build): music could stop for good.** The emulated buffer only emptied when the mixer had work. Psychic Detective's ending hung. Now it empties in emulated time on every access, and an interrupt for a late refill comes after one sample period. Found by the translations work. A second fault of the same kind: while the emulation is slower than real time, an interrupt could get lost for good and the game hung at its start (seen at 14 to 22 frames per second with sound on).
 
 **Medium**
 - Damaged save states could write past the event list and the IDE buffers.
