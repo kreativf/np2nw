@@ -26,7 +26,7 @@ static void boot(const char *cd, int hz) {
 }
 static void makecd(void) {
 	int i; FILE *f; static UINT8 s[2352];
-	f = fopen("t.bin", "wb");
+	unlink("t.bin"); f = fopen("t.bin", "wb");
 	for (i=0; i<500; i++) { memset(s, i, sizeof(s)); memcpy(s, "\0\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\0\0\0\0\1", 16); fwrite(s, 1, 2352, f); }
 	fclose(f);
 	f = fopen("t.cue", "w");
