@@ -1,0 +1,4 @@
+../mem/memvga.c
+../io/pcidev.c
+../vram/makegrex.c
+./sdrawex.c
