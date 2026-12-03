@@ -3,6 +3,7 @@
 #include	"pccore.h"
 #include	"iocore.h"
 #include	"sound.h"
+#include	"sndcsec.h"
 #include	"fmboard.h"
 #include	"keydisp.h"
 
@@ -493,6 +494,7 @@ void opngen_setreg(REG8 chbase, UINT reg, REG8 value) {
 		return;
 	}
 	sound_sync();
+	SNDCSEC_ENTER;
 	ch = opnch + chbase + chpos;
 	if (reg < 0xa0) {
 		slot = ch->slot + fmslot[(reg >> 2) & 3];
@@ -578,6 +580,7 @@ void opngen_setreg(REG8 chbase, UINT reg, REG8 value) {
 				break;
 		}
 	}
+	SNDCSEC_LEAVE;
 }
 
 void opngen_keyon(UINT chnum, REG8 value) {
@@ -588,6 +591,7 @@ void opngen_keyon(UINT chnum, REG8 value) {
 	UINT	i;
 
 	sound_sync();
+	SNDCSEC_ENTER;
 	opngen.keyreg[chnum] = value;
 	opngen.playing++;
 	ch = opnch + chnum;
@@ -621,6 +625,7 @@ void opngen_keyon(UINT chnum, REG8 value) {
 		slot++;
 		bit <<= 1;
 	}
+	SNDCSEC_LEAVE;
 	keydisp_fmkeyon((UINT8)chnum, value);
 }
 
