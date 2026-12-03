@@ -374,7 +374,8 @@ void sound_pcmunlock(const SINT32 *hdl) {
 	if (hdl) {
 		leng = sndstream.reserve - sndstream.remain;
 		if (leng > 0) {
-			CopyMemory(sndstream.buffer,
+			// (overlaps if the latency is set below the reserve)
+			memmove(sndstream.buffer,
 						sndstream.buffer + (sndstream.samples * 2),
 												leng * 2 * sizeof(SINT32));
 		}

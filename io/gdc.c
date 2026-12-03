@@ -834,7 +834,7 @@ static void IOOUTCALL gdc_oaa(UINT port, REG8 dat) {
 #endif
 	if (gdc.analog & (1 << GDCANALOG_16)) {
 #if defined(SUPPORT_PC9821)
-		gdc.anareg[(gdc.palnum * 3) + 0] = dat;
+		gdc.anareg[((gdc.palnum & 15) * 3) + 0] = dat;
 #endif
 		gdc_setanalogpal(gdc.palnum & 15, offsetof(RGB32, p.g), dat);
 	}
@@ -855,7 +855,7 @@ static void IOOUTCALL gdc_oac(UINT port, REG8 dat) {
 #endif
 	if (gdc.analog & (1 << GDCANALOG_16)) {
 #if defined(SUPPORT_PC9821)
-		gdc.anareg[(gdc.palnum * 3) + 1] = dat;
+		gdc.anareg[((gdc.palnum & 15) * 3) + 1] = dat;
 #endif
 		gdc_setanalogpal(gdc.palnum & 15, offsetof(RGB32, p.r), dat);
 	}
@@ -876,7 +876,7 @@ static void IOOUTCALL gdc_oae(UINT port, REG8 dat) {
 #endif
 	if (gdc.analog & (1 << GDCANALOG_16)) {
 #if defined(SUPPORT_PC9821)
-		gdc.anareg[(gdc.palnum * 3) + 2] = dat;
+		gdc.anareg[((gdc.palnum & 15) * 3) + 2] = dat;
 #endif
 		gdc_setanalogpal(gdc.palnum & 15, offsetof(RGB32, p.b), dat);
 	}
@@ -902,7 +902,7 @@ static REG8 IOINPCALL gdc_iaa(UINT port) {
 		return(gdc.anareg[(16 * 3) + (gdc.palnum * 4) + 0]);
 	}
 	if (gdc.analog & (1 << GDCANALOG_16)) {
-		return(gdc.anareg[(gdc.palnum * 3) + 0]);
+		return(gdc.anareg[((gdc.palnum & 15) * 3) + 0]);
 	}
 	(void)port;
 	return(gdc.degpal[1]);
@@ -914,7 +914,7 @@ static REG8 IOINPCALL gdc_iac(UINT port) {
 		return(gdc.anareg[(16 * 3) + (gdc.palnum * 4) + 1]);
 	}
 	if (gdc.analog & (1 << GDCANALOG_16)) {
-		return(gdc.anareg[(gdc.palnum * 3) + 1]);
+		return(gdc.anareg[((gdc.palnum & 15) * 3) + 1]);
 	}
 	(void)port;
 	return(gdc.degpal[2]);
@@ -926,7 +926,7 @@ static REG8 IOINPCALL gdc_iae(UINT port) {
 		return(gdc.anareg[(16 * 3) + (gdc.palnum * 4) + 2]);
 	}
 	if (gdc.analog & (1 << GDCANALOG_16)) {
-		return(gdc.anareg[(gdc.palnum * 3) + 2]);
+		return(gdc.anareg[((gdc.palnum & 15) * 3) + 2]);
 	}
 	(void)port;
 	return(gdc.degpal[0]);

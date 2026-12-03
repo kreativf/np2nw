@@ -74,7 +74,7 @@ void pcm86_cb(NEVENTITEM item) {
 		sound_sync();
 #if defined(SUPPORT_PC9821)
 		/* the FIFO empties in emulated time, even when sound_sync() has nothing to do */
-		{
+		if (pcm86.fifo & 0x80) {
 			UINT32	past;
 			past = CPU_CLOCK + CPU_BASECLOCK - CPU_REMCLOCK;
 			past <<= 6;

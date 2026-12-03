@@ -184,6 +184,9 @@ iwss_extend:
 		while(size > 0) {
 			size--;
 			c = *ptr++;
+			if (c == '\0') {
+				break;
+			}
 			if (c == '\"') {
 				if (size > 0) {
 					size--;
