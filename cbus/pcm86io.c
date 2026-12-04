@@ -5,6 +5,7 @@
 #include	"pcm86io.h"
 #include	"sound.h"
 #include	"fmboard.h"
+#include	"sndcsec.h"
 
 
 extern	PCM86CFG	pcm86cfg;
@@ -46,10 +47,12 @@ static void IOOUTCALL pcm86_oa468(UINT port, REG8 val) {
 	xchgbit = pcm86.fifo ^ val;
 	// バッファリセット判定
 	if ((xchgbit & 8) && (val & 8)) {
+		SNDCSEC_ENTER;					/* the sound thread moves readpos and realbuf */
 		pcm86.readpos = 0;				// バッファリセット
 		pcm86.wrtpos = 0;
 		pcm86.realbuf = 0;
 		pcm86.virbuf = 0;
+		SNDCSEC_LEAVE;
 		pcm86.lastclock = CPU_CLOCK + CPU_BASECLOCK - CPU_REMCLOCK;
 		pcm86.lastclock <<= 6;
 	}
@@ -119,6 +122,7 @@ static void IOOUTCALL pcm86_oa46c(UINT port, REG8 val) {
 	if (pcm86.virbuf < PCM86_LOGICALBUF) {
 		pcm86.virbuf++;
 	}
+	SNDCSEC_ENTER;						/* the sound thread moves readpos and realbuf */
 	pcm86.buffer[pcm86.wrtpos] = val;
 	pcm86.wrtpos = (pcm86.wrtpos + 1) & PCM86_BUFMSK;
 	pcm86.realbuf++;
@@ -132,6 +136,7 @@ static void IOOUTCALL pcm86_oa46c(UINT port, REG8 val) {
 		pcm86.realbuf += PCM86_REALBUFSIZE - 4;
 #endif
 	}
+	SNDCSEC_LEAVE;
 //	pcm86.write = 1;
 	pcm86.reqirq = 1;
 #else

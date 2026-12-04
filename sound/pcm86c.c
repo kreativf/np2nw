@@ -141,8 +141,14 @@ void pcm86_setnextintr(void) {
 			 * little or too late. The board compares when it takes a sample,
 			 * so this takes a sample period; at once would hit the handler
 			 * that has just enabled the interrupt again and not returned yet */
-			nevent_set(NEVENT_86PCM, (pcm86.stepclock >> 6) + 1, pcm86_cb,
-														NEVENT_ABSOLUTE);
+			SINT32 clk = (pcm86.stepclock >> 6) + 1;
+			SINT32 rem = nevent_getremain(NEVENT_86PCM);
+			/* not later than one sample from now, and no earlier event
+			 * pushed back: called on every sound_sync() this could keep
+			 * moving it forever */
+			if ((rem < 0) || (rem > clk)) {
+				nevent_set(NEVENT_86PCM, clk, pcm86_cb, NEVENT_ABSOLUTE);
+			}
 		}
 #endif
 	}

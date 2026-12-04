@@ -111,7 +111,8 @@ UINT soundmng_create(UINT rate, UINT ms) {
 	soundmng.samples = samples;
 	soundmng.mul = 1;
 	if ((getenv("NP2_SND_NATIVE") == NULL) && (rate) && (rate < 44100) &&
-		((44100 % rate) == 0)) {
+		((44100 % rate) == 0) &&
+		((samples * (44100 / rate)) <= 32768)) {	/* SDL_AudioSpec.samples is 16 bit */
 		soundmng.mul = 44100 / rate;
 	}
 	soundmng.last[0] = 0;

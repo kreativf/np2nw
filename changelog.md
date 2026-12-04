@@ -15,6 +15,15 @@ The two builds share the ARM-assembly drawing and sound code (FM/PSG synthesis, 
 
 ---
 
+## 2026-12-04: Fixes from a code review
+
+- **86 PCM:** writes to the FIFO (A46Ch) and the buffer reset (A468h) now take the sound lock. The sound thread moves the same counters, so an update could be lost (clicks, stale samples). All builds.
+- **86 PCM (PC9821 build):** when the buffer is already below the threshold, the interrupt is no longer moved one sample later on every `sound_sync()`; an earlier pending interrupt stays. Frequent syncs could otherwise keep pushing it back.
+- **Sound:** our 22050/11025 Hz → 44100 Hz converter is not used when the device buffer would not fit SDL's 16-bit sample count (a latency above about 1.5 s typed into `np2.cfg`).
+- **Build:** `PC9821=1` keeps its defines when `COPT=` is given on the make command line; before, that produced a plain 386 build named `np2-9821`.
+
+Checked on the NetWalker: Psychic Detective's dialogue scene at x4 with sound gives the same pictures and speed as before (56.4 fps); all three builds start and play sound.
+
 ## 2026-12-03: 386: shortcuts for paged memory (experiment, not released)
 
 Games that use a 32-bit DOS extender, and games under VEM486, run with paging on. There the 386 core looked up every address one by one: in Psychic Detective's dialogue, memory access took about 60 % of the time. Two shortcuts now remember where a page is in host memory:
