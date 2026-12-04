@@ -876,7 +876,15 @@ tlb_flush_page(UINT32 laddr)
 	int n;
 
 	idx = (laddr >> TLB_ENTRY_SHIFT) & TLB_ENTRY_MASK;
-	paging_dropshortcuts();
+#if defined(IA32_PAGING_SHORTCUT)
+	/* only these two can refer to the page (INVLPG is frequent under
+	 * Windows 3.1/95, dropping all of them would cost speed there) */
+	if (codepage.laddr == (laddr & CPU_PTE_BASEADDR_MASK)) {
+		codepage.mode = CODEPAGE_NONE;
+	}
+	datapage[idx].rtag = DATAPAGE_NONE;
+	datapage[idx].wtag = DATAPAGE_NONE;
+#endif
 
 	for (n = 0; n < NTLB; n++) {
 		ep = &tlb[n].entry[idx];
