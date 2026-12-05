@@ -15,6 +15,37 @@ The two builds share the ARM-assembly drawing and sound code (FM/PSG synthesis, 
 
 ---
 
+## 2026-12-05: 386: profile trained on more games, protected-mode memory fast path
+
+Tenshouki (Nobunaga no Yabou, Japanese original) runs DOS under EMM386, so the 386 core is in virtual-8086 mode with paging on. Its game phases already ran at full speed, with only 5-10 % to spare.
+
+- **PGO training:** the profile came from Progenitor alone, which runs in real mode, so the compiler treated the protected-mode and vm86 code as cold. Training now covers:
+  - Progenitor;
+  - Farland Story 1, Dinosaur, Lord Monarch, First Queen IV (HDI), Sotsugyou (HDI);
+  - EVE and Mahjong Sangokushi (boot only);
+  - the Tenshouki benchmark (22000 frames).
+
+  A profile from Progenitor and Tenshouki only made Tenshouki even faster (+26 %), but cost the ordinary games 2-4 %. The 9821 build keeps its own training (Progenitor and Psychic Detective's dialogue), rebuilt for the new code.
+- **Memory fast path for protected and vm86 mode** (`cpu_memfast.h`, used by the out-of-line `cpu_vmemoryread*`/`write*`): if the segment was checked before, is expand-up and the access is inside its limit, the access goes straight to the page shortcut (paging) or to RAM (no paging). Everything else takes the old path, with its checks and exceptions. Inline in every instruction it was 9 % slower (code size), so it is out of line; `-DIA32_VMEM_PM_INLINE` builds it inline. `tests/vmem.sh` compares random segment accesses (limits, vm86, paging, CPL, INVLPG) with the fast path out of line, inline and off: the same results and faults.
+
+**Speed, 386 build** (fps, medians of 3 rounds, alternating; Farland Story 2 and Elm Knight were not in the training)
+
+| Game | before (8a96fee) | Progenitor + Tenshouki profile | this version |
+|---|---|---|---|
+| Tenshouki, panel, sound | 67.4 | 85.1 | 82.6 |
+| Tenshouki, no sound or real-time limit | 81 | – | 104 |
+| Farland Story 1 | 215 | 222 | 230 |
+| Dinosaur | 213 | 208 | 220 |
+| Lord Monarch | 256 | 245 | 254 |
+| Farland Story 2 (HDI) | 82 | 101 | 106 |
+| Elm Knight (HDI) | 94 | 111 | 106 |
+
+All rows except the two Tenshouki ones are CPU only, without drawing.
+
+**9821 build:** Psychic Detective's dialogue x4 without sound 81-85 → 83-86 fps; with sound on the panel both builds run at full speed (56.4 fps; 67 % CPU, was 68 %). Farland Story 1 211 → 213-230, Dinosaur 188-199 → 204, Farland Story 2 88 → 85-88.
+
+**Pictures:** the same as the version before in all ordinary games, in Tenshouki up to the battle, and in Psychic Detective. The last three Tenshouki battle pictures differ, but the old build also differs from itself there between runs.
+
 ## 2026-12-04: Fixes from a code review
 
 - **86 PCM:** writes to the FIFO (A46Ch) and the buffer reset (A468h) now take the sound lock. The sound thread moves the same counters, so an update could be lost (clicks, stale samples). All builds.

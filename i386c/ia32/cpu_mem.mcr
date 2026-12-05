@@ -38,6 +38,12 @@ cpu_vmemoryread_##width(int idx, UINT32 offset) \
 \
 	if (!CPU_STAT_PM) \
 		return cpu_memoryread_##width(addr); \
+	{ \
+		const UINT8 *p = cpu_vmem_pm_ptr(idx, offset, (length), \
+		    CPU_DESC_FLAG_READABLE, CPU_PAGE_READ_DATA, CPU_MEMREADMAX); \
+		if (p != NULL) \
+			return CPU_VMEM_LOAD_##width(p); \
+	} \
 \
 	if (!SEG_IS_VALID(sdp)) { \
 		exc = GP_EXCEPTION; \
@@ -75,6 +81,14 @@ cpu_vmemorywrite_##width(int idx, UINT32 offset, valtype value) \
 	if (!CPU_STAT_PM) { \
 		cpu_memorywrite_##width(addr, value); \
 		return; \
+	} \
+	{ \
+		UINT8 *p = cpu_vmem_pm_ptr(idx, offset, (length), \
+		    CPU_DESC_FLAG_WRITABLE, CPU_PAGE_WRITE_DATA, CPU_MEMWRITEMAX); \
+		if (p != NULL) { \
+			CPU_VMEM_STORE_##width(p, value); \
+			return; \
+		} \
 	} \
 \
 	if (!SEG_IS_VALID(sdp)) { \
@@ -118,6 +132,16 @@ cpu_vmemory_RMW_##width(int idx, UINT32 offset, UINT32 (CPUCALL *func)(UINT32, v
 		result = (*func)(value, arg); \
 		cpu_memorywrite_##width(addr, result); \
 		return value; \
+	} \
+	{ \
+		UINT8 *p = cpu_vmem_pm_ptr(idx, offset, (length), \
+		    CPU_DESC_FLAG_WRITABLE, CPU_PAGE_WRITE_DATA, CPU_MEMWRITEMAX); \
+		if (p != NULL) { \
+			value = CPU_VMEM_LOAD_##width(p); \
+			result = (*func)(value, arg); \
+			CPU_VMEM_STORE_##width(p, result); \
+			return value; \
+		} \
 	} \
 \
 	if (!SEG_IS_VALID(sdp)) { \

@@ -836,5 +836,6 @@ load_segreg_inline(int idx, UINT16 selector, UINT16 *sregp, descriptor_t *sdp, i
 #include "paging.h"
 #include "resolve.h"
 #include "task.h"
+#include "cpu_memfast.h"
 
 #endif	/* !IA32_CPU_CPU_H__ */
