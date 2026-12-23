@@ -37,6 +37,12 @@ static const char app_name[] = "Neko Project II";
 
 static	SCRNMNG		scrnmng;
 static	int			scrnmng_kms;	/* presenting through kmsdisp.c, not SDL_Flip */
+#if defined(NP2_X11DISP)
+#include	"x11disp.h"
+static	int			scrnmng_x11;	/* kmsdisp.c is x11disp.c: X11 shows the mouse pointer itself */
+#else
+#define	scrnmng_x11		0
+#endif
 
 int		scrnmng_bench_timing;
 double	scrnmng_bench_flip_time;
@@ -155,6 +161,12 @@ static int kms_init(int width, int height) {
 /* present the SDL surface: SDL_Flip, or the changed lines through kmsdisp */
 static void present(SDL_Surface *surface) {
 
+#if defined(NP2_X11DISP)
+	if ((scrnmng_x11) && (!kmsdisp_active())) {	/* it gave up: SDL_Flip again */
+		scrnmng_kms = 0;
+		scrnmng_x11 = 0;
+	}
+#endif
 	if (scrnmng_kms) {
 		kmsdisp_present(surface->pixels, surface->pitch);
 	}
@@ -253,6 +265,12 @@ BOOL scrnmng_create(int width, int height) {
 		scrnmng.width = width;
 		scrnmng.height = height;
 		scrnmng.bpp = fmt->BitsPerPixel;
+#if defined(NP2_X11DISP)
+		if ((!scrnmng_kms) && (x11disp_open(width, height, fmt->BitsPerPixel) == 0)) {
+			scrnmng_kms = 1;
+			scrnmng_x11 = 1;
+		}
+#endif
 		return(SUCCESS);
 	}
 	else {
@@ -401,7 +419,7 @@ static void menu_flip(SDL_Surface *surface) {
 	UINT32	save[SWCUR_W * SWCUR_H];
 	int		mx, my;
 
-	if ((menuvram == NULL) || (SDL_LockSurface(surface) < 0)) {
+	if ((menuvram == NULL) || (scrnmng_x11) || (SDL_LockSurface(surface) < 0)) {
 		present(surface);
 		return;
 	}

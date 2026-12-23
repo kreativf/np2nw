@@ -15,6 +15,26 @@ The two builds share the ARM-assembly drawing and sound code (FM/PSG synthesis, 
 
 ---
 
+## 2026-12-23: Direct X11 display (x86 build)
+
+On the Eee PC, `SDL_Flip` took about 30 ms per picture: sdl12-compat and SDL2 convert, scale and copy the whole frame. A PC-98 frame lasts 17.7 ms, so frames were skipped however fast the emulation was.
+
+- **`sdl/x11disp.c`** implements the `kmsdisp.h` interface for X11. It scales only the changed lines, straight from the RGB565 surface into shared memory, and puts them into a child window of SDL's. SDL keeps the window and all input.
+- **Scaling:** 1.5× has its own SSE2 code. Other window sizes use bilinear scaling in plain C.
+- **Settings:** `NP2_X11=0` goes back to `SDL_Flip`, and `NP2_KMS_SCALE=smooth|sharp|none` works as with KMS. If X11 can't do it (no MIT-SHM, not 24-bit colour), it goes back to `SDL_Flip` by itself.
+- **ARM builds are unaffected:** the changes in `scrnmng.c` are inside `#if defined(NP2_X11DISP)`, and all compared ARM object files are identical to before.
+- **Needs a window manager** for full screen. Without one, the window stays at 640×400 or 640×480, as it does with SDL alone.
+
+| Eee PC 901, 1024×600 | `SDL_Flip` | Direct X11 |
+|---|---|---|
+| Time per picture | about 30 ms | 2–4 ms |
+| Touhou 4, frames drawn of 3000 | 2696 | 2998 |
+| Touhou 5, frames drawn of 3000 | 2635 | 3000 |
+
+**Tests**
+- `tests/x11scale.c`: 15 window sizes with 400 and 480 lines. Redrawing only the changed lines gives the same picture as redrawing everything, and the scaling stays within 4/255 of a floating point version.
+- On the Eee PC's screen, the picture matched the emulator's own surface at 1024×600 (400 lines, and 480 lines in 256 colours) and 800×600 (480 lines).
+
 ## 2026-12-23: 32-bit x86 build
 
 `sdl/build-x86.sh` builds all three variants for 32-bit x86. Tested on an ASUS Eee PC 901 (Intel Atom N270 at 1.6 GHz, GMA 950, 1024×600) running Gentoo Linux with X11.

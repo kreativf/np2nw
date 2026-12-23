@@ -4,7 +4,8 @@
 #   cd sdl; CFLAGS="-O2 -march=bonnell -pipe" ./build-x86.sh        (bonnell = Intel Atom N270)
 #
 # Needs gcc for a 32-bit target, SDL 1.2 (or sdl12-compat) and SDL_ttf.  The ARM assembly is
-# replaced by its C counterparts, as in tests/hosttest.py, and there is no direct KMS display.
+# replaced by its C counterparts, as in tests/hosttest.py, and the
+# direct KMS display by the direct X11 one (x11disp.c; X11=0: SDL only, without libX11).
 #
 # Profile guided optimisation:
 #   PGO=gen BIN=bin-gen ./build-x86.sh     instrumented build; running it writes ../obj/<name>/*.gcda
@@ -29,7 +30,11 @@ FLAGS="$FLAGS -fno-strict-aliasing -fwrapv-pointer ${WARN--w} -fpermissive -D_GN
 FLAGS="$FLAGS -Darm_pc=gregs[REG_EIP] $(sdl-config --cflags)"
 LINK="${LDFLAGS:--Wl,-O1,--as-needed} -no-pie"
 LIBS="$(sdl-config --libs) -lSDL_ttf -lpthread -lm"
-DISPLAY_C=../tests/kmsstub.c
+if [ "${X11:-1}" = 0 ]; then
+	DISPLAY_C=../tests/kmsstub.c
+else
+	DISPLAY_C=./x11disp.c; FLAGS="$FLAGS -DNP2_X11DISP"; LIBS="$LIBS -lXext -lX11"
+fi
 
 case "${PGO:-}" in
 	gen) PFLAGS='-fprofile-generate -fprofile-update=single'; LINK="$LINK -fprofile-generate" ;;
