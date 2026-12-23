@@ -33,6 +33,17 @@ make -f makefile.rpi                                        # 286 build
 
 The 386 makefile also supports profile-guided optimisation (`PGO=gen` / `PGO=use`); see the comments at its top and the "Building" section of the changelog.
 
+### 32-bit x86
+
+np2nw also runs on old PCs and netbooks, through SDL. You need a 32-bit gcc, SDL 1.2 (or sdl12-compat) and SDL_ttf.
+
+```sh
+cd sdl
+CFLAGS="-O2 -march=bonnell -pipe" ./build-x86.sh     # -> ../bin/np2-286, np2-386, np2-9821
+```
+
+`-march=bonnell` is for the Intel Atom N270; use your own processor's name. The x86 builds use the C versions of the drawing and sound code. The 286 and 386 builds are about equally fast there, so the only reason to pick one is what the game needs. Profile-guided optimisation works too; see the comments at the top of the script.
+
 ## Running
 
 ```sh

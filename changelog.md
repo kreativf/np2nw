@@ -15,6 +15,35 @@ The two builds share the ARM-assembly drawing and sound code (FM/PSG synthesis, 
 
 ---
 
+## 2026-12-23: 32-bit x86 build
+
+`sdl/build-x86.sh` builds all three variants for 32-bit x86. Tested on an ASUS Eee PC 901 (Intel Atom N270 at 1.6 GHz, GMA 950, 1024×600) running Gentoo Linux with X11.
+
+- **Source files:** the lists in `sources-386.txt` and `sources-pc9821.txt`, with the C versions of the ARM assembly (`parts`, `opngeng`, `psggeng`, `sdraw`, `makegrph`) and the C 286 core.
+- **Correctness:** 138 games were started and driven by scripted keys for about 1.5 minutes each. The build with PGO and `-flto` drew the same pictures as an unoptimised one in all of them.
+- **286 or 386:** equally fast on average, because both cores are C here.
+
+Emulation speed on the Atom (fps, nothing shown on the screen). PGO was trained on the 138 games:
+
+| Game | Without PGO | PGO and `-flto` |
+|---|---|---|
+| Rance 4.1 | 108 | 133 |
+| Touhou 5 | 213 | 242 |
+| Touhou 4 | 254 | 316 |
+| Brandish 2 | 342 | 389 |
+| Grand Prix Circus | 356 | 396 |
+| Farland Story 7 | 503 | 600 |
+| EVO | 714 | 908 |
+
+**Settings some games need** (`np2.cfg`)
+
+| Game | Needs |
+|---|---|
+| Rance 4.1 and 4.2, Vanishing Point, Lightning Warrior Raidy | The 386 build: they load a 386 memory manager and hang or run out of memory on the 286 |
+| Variable Geo | The 386 build and `DIPswtch=3e f3 7b` (graphics clock at 2.5 MHz) |
+| Dragon Slayer: The Legend of Heroes | `DIPswtch=3e f3 7b`; otherwise it stops with "GDC is in 5 MHz mode" |
+| Touhou 4 and 5 | `clk_mult=12` (about 30 MHz). At 10 MHz they only update about half of the frames |
+
 ## 2026-12-05: 386: profile trained on more games, protected-mode memory fast path
 
 Tenshouki (Nobunaga no Yabou, Japanese original) runs DOS under EMM386, so the 386 core is in virtual-8086 mode with paging on. Its game phases already ran at full speed, with only 5-10 % to spare.
