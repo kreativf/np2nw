@@ -10,6 +10,10 @@ extern "C" {
 /* 0 = in use, otherwise the caller goes on with SDL_Flip */
 int x11disp_open(int width, int height, int bpp);
 
+/* the mouse pointer's place in the emulated picture; unchanged when not in use. SDL's own positions
+ * are for its scaling of the whole surface, also when only 400 of the 480 lines are shown */
+void x11disp_mouse(int *mx, int *my);
+
 #ifdef __cplusplus
 }
 #endif

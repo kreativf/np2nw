@@ -15,6 +15,14 @@ The two builds share the ARM-assembly drawing and sound code (FM/PSG synthesis, 
 
 ---
 
+## 2026-12-24: Mouse in the menu (x86 build)
+
+With the direct X11 display, clicks in np2's own menu could miss. In-game mouse movement was not affected, and neither are ARM builds.
+
+- **Wrong place:** SDL converts mouse positions for its own scaling of the whole surface. `np2-9821` shows 400 of its 480 lines at 1.5×, SDL assumed 480 lines at 1.25×. At 1024×600 a click could be 80 lines or 64 columns off, and one on the left of the menu bar closed the menu. The positions now come from the X server and are converted with the picture's real size and place (`x11disp_mouse`).
+- **Jumping pointer:** each redraw of the menu hid and showed the pointer, and SDL moved it to the middle of the screen and back. While the picture behind the menu was changing, movements were lost. The direct X11 display does not need the hiding, so it is skipped there.
+- **Tests:** `tests/x11scale.c` checks the conversion for every emulated pixel at 15 window sizes. On the Eee PC, seven pointer positions and clicks each arrived at the right pixel in `np2-9821` (400 and 480 lines) and `np2-386`.
+
 ## 2026-12-23: Direct X11 display (x86 build)
 
 On the Eee PC, `SDL_Flip` took about 30 ms per picture: sdl12-compat and SDL2 convert, scale and copy the whole frame. A PC-98 frame lasts 17.7 ms, so frames were skipped however fast the emulation was.

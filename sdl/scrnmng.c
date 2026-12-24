@@ -191,6 +191,36 @@ void scrnmng_dirtylines(const UINT8 *dirty, int lines, int step) {
 	}
 }
 
+#if defined(NP2_X11DISP)
+/* called by SDL for each new event: mouse positions for the menu as x11disp.c shows the picture.
+ * A game only gets relative movement, so there the X server is not asked. */
+static int x11_eventfilter(const SDL_Event *ev) {
+
+	SDL_Event	*e = (SDL_Event *)ev;
+	int			x, y;
+
+	if (e->type == SDL_MOUSEMOTION) {
+		if (menuvram) {
+			x = e->motion.x;
+			y = e->motion.y;
+			x11disp_mouse(&x, &y);
+			e->motion.x = x;
+			e->motion.y = y;
+		}
+	}
+	else if ((e->type == SDL_MOUSEBUTTONDOWN) || (e->type == SDL_MOUSEBUTTONUP)) {
+		if ((menuvram) || (e->button.button == SDL_BUTTON_MIDDLE)) {
+			x = e->button.x;
+			y = e->button.y;
+			x11disp_mouse(&x, &y);
+			e->button.x = x;
+			e->button.y = y;
+		}
+	}
+	return(1);
+}
+#endif
+
 BOOL scrnmng_create(int width, int height) {
 
 	char			s[256];
@@ -269,6 +299,7 @@ BOOL scrnmng_create(int width, int height) {
 		if ((!scrnmng_kms) && (x11disp_open(width, height, fmt->BitsPerPixel) == 0)) {
 			scrnmng_kms = 1;
 			scrnmng_x11 = 1;
+			SDL_SetEventFilter(x11_eventfilter);
 		}
 #endif
 		return(SUCCESS);
@@ -459,7 +490,9 @@ const BYTE		*a;
 	if (surface == NULL) {
 		return;
 	}
-	mousemng_hidecursor();
+	if (!scrnmng_x11) {		/* X11: not needed, and SDL would move the pointer to the middle and back */
+		mousemng_hidecursor();
+	}
 	SDL_LockSurface(surface);
 	if (calcdrawrect(surface, &dr, menuvram, &rt) == SUCCESS) {
 		switch(scrnmng.bpp) {
@@ -531,7 +564,9 @@ const BYTE		*a;
 		}
 	}
 	SDL_UnlockSurface(surface);
-	mousemng_showcursor();
+	if (!scrnmng_x11) {
+		mousemng_showcursor();
+	}
 	present_dirty(0, surface->h);
 	menu_flip(surface);
 }
@@ -632,7 +667,9 @@ const BYTE		*q;
 	if (surface == NULL) {
 		return;
 	}
-	mousemng_hidecursor();
+	if (!scrnmng_x11) {		/* X11: not needed, and SDL would move the pointer to the middle and back */
+		mousemng_hidecursor();
+	}
 	SDL_LockSurface(surface);
 	if (rct) {
 		present_dirty(rct->top, rct->bottom);
@@ -739,7 +776,9 @@ const BYTE		*q;
 		}
 	}
 	SDL_UnlockSurface(surface);
-	mousemng_showcursor();
+	if (!scrnmng_x11) {
+		mousemng_showcursor();
+	}
 	menu_flip(surface);
 }
 

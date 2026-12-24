@@ -3,7 +3,8 @@
  * - redrawing only the changed lines gives the same picture as redrawing everything
  * - smooth scaling stays within 4/255 of a floating point version (two positions rounded to 1/256,
  *   two truncated mixes: at most 1 each), 1:1 is exact
- * - nothing is written outside the lines reported as changed */
+ * - nothing is written outside the lines reported as changed
+ * - a click on the middle of any emulated pixel is reported as that pixel */
 #include "../sdl/x11disp.c"
 #include <math.h>
 
@@ -34,7 +35,7 @@ int main(void) {
 	srand(1);
 	x.w = 640; x.h = 480; x.img = &im;
 	for (n=0; n<(int)(sizeof(size) / sizeof(size[0])); n++) for (h=400; h<=480; h+=80) for (m=0; m<3; m++) {
-		int i, k, y, d0, d1, partial = 0, outside = 0, fast;
+		int i, k, y, d0, d1, partial = 0, outside = 0, mouse = 0, fast;
 		double worst = 0;
 		x.srch = h; x.pw = size[n][0]; x.ph = size[n][1]; x.mode = m;
 		picture_size();
@@ -53,6 +54,11 @@ int main(void) {
 			else if (m == KMSDISP_UNSCALED) e = (buf[y * x.dw + i] != to32(src[y * 640 + i])) ? 255 : 0;
 			if (e > worst) worst = e;
 		}
+		for (y=0; y<h; y++) for (i=0; i<640; i++) {
+			int mx = x.ox + (2 * i + 1) * x.dw / (2 * 640), my = x.oy + (2 * y + 1) * x.dh / (2 * h);
+			window_to_picture(&mx, &my);
+			if ((mx != i) || (my != y)) mouse++;
+		}
 		for (k=0; k<60; k++) {		/* change some lines, redraw only those */
 			int a = rand() % h, b = a + 1 + rand() % ((k & 1) ? 3 : 40);
 			if (b > h) b = h;
@@ -63,9 +69,9 @@ int main(void) {
 			im.data = (char *)ref; scale((char *)src, 1280, 0, h, &d0, &d1);
 			if (memcmp(ref, buf, x.dw * x.dh * 4)) partial++;
 		}
-		if ((partial) || (outside) || (worst > 4)) {
-			printf("FAIL window %dx%d lines %d mode %d picture %dx%d: %d wrong partial redraws, %d outside, error %.1f\n",
-					x.pw, x.ph, h, m, x.dw, x.dh, partial, outside, worst);
+		if ((partial) || (outside) || (mouse) || (worst > 4)) {
+			printf("FAIL window %dx%d lines %d mode %d picture %dx%d: %d wrong partial redraws, %d outside, %d wrong mouse positions, error %.1f\n",
+					x.pw, x.ph, h, m, x.dw, x.dh, partial, outside, mouse, worst);
 			bad++;
 		}
 		else if (m == 0) printf("ok   window %dx%d lines %d: picture %dx%d%s, error %.1f\n", x.pw, x.ph, h, x.dw, x.dh, fast ? " (fast 1.5x)" : "", worst);

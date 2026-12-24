@@ -68,6 +68,17 @@ static void picture_size(void) {
 	x.ox = (x.pw - x.dw) / 2; x.oy = (x.ph - x.dh) / 2;
 }
 
+/* position in the SDL window -> emulated pixel; on the black border: the nearest one */
+static void window_to_picture(int *px, int *py) {
+	int mx = *px - x.ox, my = *py - x.oy;
+
+	if (mx < 0) mx = 0;
+	if (mx > x.dw - 1) mx = x.dw - 1;
+	if (my < 0) my = 0;
+	if (my > x.dh - 1) my = x.dh - 1;
+	*px = (2 * mx + 1) * x.w / (2 * x.dw); *py = (2 * my + 1) * x.srch / (2 * x.dh);	/* pixel centres */
+}
+
 static void column_map(void) {
 	int i;
 
@@ -168,6 +179,16 @@ fail:
 }
 
 int kmsdisp_open(int srcw, int srch, int scale) { (void)srcw; (void)srch; (void)scale; return 1; }
+void x11disp_mouse(int *mx, int *my) {
+	Window root, child;
+	int rx, ry, px, py;
+	unsigned mask;
+
+	if ((x.dpy == NULL) || (!XQueryPointer(x.dpy, x.win, &root, &child, &rx, &ry, &px, &py, &mask))) return;
+	window_to_picture(&px, &py);
+	*mx = px; *my = py;
+}
+
 int kmsdisp_active(void) { return x.dpy != NULL; }
 double kmsdisp_scale(void) { return x.dw ? (double)x.dw / x.w : 1.0; }
 unsigned kmsdisp_flips(void) { return x.flips; }
