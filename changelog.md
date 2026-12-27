@@ -15,6 +15,49 @@ The two builds share the ARM-assembly drawing and sound code (FM/PSG synthesis, 
 
 ---
 
+## 2026-12-27: 386: wait loops are skipped
+
+Many games finish a picture early and then wait in a tiny loop for the next vertical sync, for example `mov ax,[count] / cmp ax,[target] / jb` or `in al,60h / test al,20h / jz`. The BIOS does the same. In Touhou 5's demo such loops were half of all instructions.
+
+- **How it works:** if a short backward jump arrives with the same registers and flags as one round before, and the loop only contains harmless instructions, the clocks of all whole rounds but the last are dropped at once (`ctrl_trans.c`). The last round runs normally, so registers, clock and the next event stay exactly the same.
+- **Harmless:** register operations, reads of plain RAM, ports 60h/A0h when only the vsync bit is tested, and the delay port 5Fh. Loops that wait for the horizontal sync depend on the exact clock and run normally.
+- **Ordinary loops** are left alone until the next event after four failed tries. Without this, some games were up to a third slower.
+- **Only the 386 and 9821 builds.** `-DIA32_NO_WAITSKIP` builds without it.
+
+| Eee PC 901, no drawing | before | now |
+|---|---|---|
+| Touhou 5, 39 MHz | 86 fps | 208 fps |
+| Touhou 3, 49 MHz | 100 fps | 123 fps |
+| Rance 4.1 | 368 fps | 477 fps |
+| EVO | 783 fps | 1943 fps |
+| Farland Story 7 | 234 fps | 244 fps |
+| Brandish 2 | 264 fps | 247 fps |
+
+| Eee PC 901, screen and sound, frames 1800-4300 | before | now |
+|---|---|---|
+| Touhou 3, 49 MHz: pictures drawn | 66 % | 97 % |
+| Touhou 5, 39 MHz: pictures drawn | 60 % | 77 % |
+
+**Correctness:** 163 games on the 386 build (3000 frames each) and 35 on the 9821 build: the same pictures, disk images and CS:IP every 100 frames as before. HarlemBlade and ViperCTR only match with the sound off: they depend on the sound thread's real time, and the old build differs from itself there, too. The x86 profile was recorded again from the 163 games.
+
+**On the NetWalker** (both profiles trained again; nothing shown on the screen, every frame drawn, dummy sound, 3000 frames from power-on with a few scripted keys, `clk_mult=4`, mean of two runs):
+
+| NetWalker | Build | before | now |
+|---|---|---|---|
+| Macross: Love Stories | 386 | 136 fps | 278 fps |
+| Flix Mix | 9821 | 133 fps | 261 fps |
+| Ishin no Arashi | 386 | 199 fps | 288 fps |
+| Touhou 2 | 386 | 175 fps | 242 fps |
+| Gundam 0083 | 386 | 145 fps | 194 fps |
+| Schwarzschild 3 | 386 | 224 fps | 296 fps |
+| Peret em Heru | 9821 | 180 fps | 234 fps |
+| Touhou 5 | 386 | 132 fps | 167 fps |
+| Brandish VT | 9821 | 88 fps | 97 fps |
+| Tenshouki | 386 | 188 fps | 198 fps |
+| Lodoss War 2 | 386 | 216 fps | 218 fps |
+
+"Before" is the build of 2026-12-05, so the new profile is part of the difference. All 11 games gave the same pictures (every 300 frames), CS:IP (every 100 frames) and disk images in both runs. With `-DIA32_NO_WAITSKIP`, all ARM object files are identical to before.
+
 ## 2026-12-24: Mouse in the menu (x86 build)
 
 With the direct X11 display, clicks in np2's own menu could miss. In-game mouse movement was not affected, and neither are ARM builds.

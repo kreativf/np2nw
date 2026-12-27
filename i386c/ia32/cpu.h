@@ -269,6 +269,7 @@ typedef struct {
 } I386CORE;
 
 extern I386CORE		i386core;
+extern UINT32		waitskip_eip, waitskip_busy;	/* instructions/ctrl_trans.c */
 
 #define	CPU_STATSAVE	i386core.s
 

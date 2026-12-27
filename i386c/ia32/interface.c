@@ -109,6 +109,10 @@ ia32(void)
 {
 	int rv;
 
+#if !defined(IA32_NO_WAITSKIP)
+	waitskip_eip = waitskip_busy = 0xffffffff;	/* interrupts and events happen between the slices */
+#endif
+
 	rv = sigsetjmp(exec_1step_jmpbuf, 0);	/* no signal mask save: avoids a sigprocmask syscall per call */
 	switch (rv) {
 	case 0:

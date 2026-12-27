@@ -30,6 +30,273 @@
 
 #include "ctrl_trans.h"
 
+#if !defined(IA32_NO_WAITSKIP)
+#include "pccore.h"
+#include "iocore.h"
+
+/*
+ * Wait loops
+ *
+ * "mov ax,[x] / cmp ax,[y] / jb" or "in al,60h / test al,20h / jz" repeat unchanged until
+ * the next event: only an interrupt or the vsync bit can end them. When a short backward
+ * jump arrives with the registers and flags of the round before, and the loop is only a
+ * straight line of harmless instructions, the clocks of all whole rounds but the last are
+ * dropped at once. The last round runs normally, so registers, clock and the moment of the
+ * next event are exactly the same as without this.
+ *
+ * Harmless: register operations, reads of plain RAM, port 60h/A0h if only the vsync bit is
+ * tested, and the delay port 5Fh. waitskip_eip and waitskip_busy are reset for every time
+ * slice (ia32()), so nothing asynchronous can happen between the two rounds compared.
+ */
+UINT32 waitskip_eip = 0xffffffff;	/* loop of the last round */
+UINT32 waitskip_busy = 0xffffffff;	/* loop that does work, not checked again in this slice */
+
+static struct {
+	UINT	fail;
+	SINT32	rem;
+	UINT32	flag;
+	UINT32	ov;
+	UINT32	reg[CPU_REG_NUM];
+} waitskip;
+
+static BOOL
+wait_plainram(int idx, UINT32 offset, UINT len)
+{
+
+	if (!CPU_STAT_PM) {
+		return (CPU_STAT_SREGBASE(idx) + offset) < (CPU_MEMREADMAX - (len - 1));
+	}
+	return cpu_vmem_pm_ptr(idx, offset, len, CPU_DESC_FLAG_READABLE,
+	    CPU_PAGE_READ_DATA, CPU_MEMREADMAX) != NULL;
+}
+
+/* clocks of one round of the loop from ip up to the end of its jump, 0: not a wait loop */
+static __attribute__((noinline)) int
+wait_clocks(UINT32 ip, UINT32 end)
+{
+	UINT8 code[64];
+	const UINT8 *p, *e;
+	UINT op, m, w;
+	UINT32 off;
+	int seg, clk, vsync;
+
+	memset(code, 0, sizeof(code));		/* zeros behind the loop: no reads past its end */
+	p = cpu_codefetch_ptr(ip, end - ip);
+	if (p != NULL) {
+		memcpy(code, p, end - ip);
+	}
+	else if (!CPU_STAT_PM) {		/* the BIOS waits for vsync, too */
+		for (off = 0; off < (end - ip); off++) {
+			code[off] = cpu_codefetch(ip + off);
+		}
+	}
+	else {
+		return 0;
+	}
+	p = code;
+	e = code + (end - ip);
+	clk = 0;
+	vsync = 0;		/* 1: AL is a GDC status, 2: its vsync bit was tested */
+
+	while (p < e) {
+		op = *p++;
+		seg = -1;
+		switch (op) {
+		case 0x26: seg = CPU_ES_INDEX; op = *p++; break;
+		case 0x2e: seg = CPU_CS_INDEX; op = *p++; break;
+		case 0x36: seg = CPU_SS_INDEX; op = *p++; break;
+		case 0x3e: seg = CPU_DS_INDEX; op = *p++; break;
+		}
+		w = op & 1;
+
+		if ((op & 0xf0) == 0x70) {			/* jcc */
+			return ((p + 1 == e) && (seg < 0) && (vsync != 1)) ? (clk + 7) : 0;
+		}
+		if (vsync == 2) {
+			return 0;
+		}
+		if ((op == 0xeb) && (*p == 0)) {		/* jmp $+2 */
+			p++;
+			clk += 7;
+			continue;
+		}
+		if ((op == 0xe6) && (*p == 0x5f)) {		/* out 5fh,al: only takes time */
+			p++;
+			clk += 10 + pccore.multiple + 20;	/* + iocore.busclock, artic_o5f() */
+			continue;
+		}
+		if (op == 0xb4) {				/* mov ah,imm */
+			p++;
+			clk += 2;
+			continue;
+		}
+		if (vsync) {
+			if (((op == 0xa8) || (op == 0x24)) && (*p == 0x20)) {	/* test/and al,20h */
+				p++;
+				clk += 3;
+			}
+			else if ((op == 0xa9) && (LOADINTELWORD(p) == 0x20)) {	/* test ax,20h */
+				p += 2;
+				clk += 3;
+			}
+			else if ((op == 0x84) && ((*p == 0xc4) || (*p == 0xe0)) &&
+			    (CPU_AH == 0x20)) {					/* test ah,al */
+				p++;
+				clk += 2;
+			}
+			else {
+				return 0;
+			}
+			vsync = 2;
+			continue;
+		}
+		if ((op == 0xe4) || (op == 0xec)) {		/* in al,imm / in al,dx */
+			m = (op == 0xe4) ? *p++ : CPU_DX;
+			if ((m != 0x60) && (m != 0xa0)) {
+				return 0;
+			}
+			clk += 12 + pccore.multiple;		/* + iocore.busclock */
+			vsync = 1;
+			continue;
+		}
+		if ((op & 0xf0) == 0xb0) {			/* mov reg,imm */
+			p += (op & 8) ? 2 : 1;
+			clk += 2;
+			continue;
+		}
+		if ((op & 0xf0) == 0x40) {			/* inc/dec reg16 */
+			clk += 2;
+			continue;
+		}
+		if ((op == 0xa0) || (op == 0xa1)) {		/* mov al/ax,[] */
+			off = LOADINTELWORD(p);
+			p += 2;
+			if (!wait_plainram((seg < 0) ? CPU_DS_INDEX : seg, off, w + 1)) {
+				return 0;
+			}
+			clk += 5;
+			continue;
+		}
+		if ((op == 0xa8) || (op == 0xa9) || ((op < 0x40) && ((op & 6) == 4))) {
+			p += w + 1;				/* test/alu al/ax,imm */
+			clk += ((op & 0xfe) == 0x3c) ? 2 : 3;
+			continue;
+		}
+
+		m = *p++;
+		if (m >= 0xc0) {				/* registers only */
+			if (!(((op < 0x40) && ((op & 7) < 4)) || ((op >= 0x88) && (op <= 0x8b)) ||
+			    (op == 0x84) || (op == 0x85) || (op == 0x80) || (op == 0x81) || (op == 0x83) ||
+			    (((op == 0xf6) || (op == 0xf7)) && ((m & 0x38) == 0)))) {
+				return 0;
+			}
+			clk += 2;
+		}
+		else {						/* reads from memory only */
+			if (((op >= 0x38) && (op <= 0x3b)) || (op == 0x8a) || (op == 0x8b)) {
+				clk += 5;
+			}
+			else if (((op < 0x38) && ((op & 6) == 2)) || (op == 0x84) || (op == 0x85) ||
+			    (((op == 0x80) || (op == 0x81) || (op == 0x83)) && ((m & 0x38) == 0x38))) {
+				clk += 7;
+			}
+			else if (((op == 0xf6) || (op == 0xf7)) && ((m & 0x38) == 0)) {
+				clk += 6;
+			}
+			else {
+				return 0;
+			}
+			switch (m & 7) {
+			case 0: off = CPU_BX + CPU_SI; break;
+			case 1: off = CPU_BX + CPU_DI; break;
+			case 2: off = CPU_BP + CPU_SI; break;
+			case 3: off = CPU_BP + CPU_DI; break;
+			case 4: off = CPU_SI; break;
+			case 5: off = CPU_DI; break;
+			case 6: off = CPU_BP; break;
+			default: off = CPU_BX; break;
+			}
+			if ((m & 0xc7) == 0x06) {
+				off = LOADINTELWORD(p);
+				p += 2;
+				if (seg < 0) {
+					seg = CPU_DS_INDEX;
+				}
+			}
+			else if (m & 0x40) {
+				off += __CBD(*p);
+				p++;
+			}
+			else if (m & 0x80) {
+				off += LOADINTELWORD(p);
+				p += 2;
+			}
+			if (seg < 0) {
+				seg = (((m & 6) == 2) || ((m & 7) == 6)) ? CPU_SS_INDEX : CPU_DS_INDEX;
+			}
+			if (!wait_plainram(seg, off & 0xffff, w + 1)) {
+				return 0;
+			}
+		}
+		if ((op == 0x80) || (op == 0x83) || (op == 0xf6)) {
+			p++;
+		}
+		else if ((op == 0x81) || (op == 0xf7)) {
+			p += 2;
+		}
+	}
+	return 0;
+}
+
+/* after a short backward jump to CPU_EIP; end: the address behind the jump */
+static __attribute__((noinline)) void
+wait_skip(UINT32 end)
+{
+	SINT32 rem = CPU_REMCLOCK;
+	SINT32 clk;
+
+	if (waitskip_eip == CPU_EIP) {
+		clk = waitskip.rem - rem;
+		if ((clk > 0) && (clk < 256) &&
+		    (waitskip.flag == CPU_EFLAG) && (waitskip.ov == CPU_OV) &&
+		    !memcmp(waitskip.reg, CPU_STATSAVE.cpu_regs.reg, sizeof(waitskip.reg)) &&
+		    !CPU_STATSAVE.cpu_inst_default.op_32 && !CPU_TRAP && !dmac.working &&
+		    (wait_clocks(CPU_EIP, end) == clk)) {
+			waitskip.fail = 0;
+			if (rem > clk) {
+				rem -= ((rem - 1) / clk) * clk;
+				CPU_REMCLOCK = rem;
+			}
+		}
+		else if (++waitskip.fail >= 4) {
+			waitskip_busy = CPU_EIP;	/* an ordinary loop: leave it alone */
+			waitskip_eip = 0xffffffff;
+			return;
+		}
+	}
+	else {
+		waitskip_eip = CPU_EIP;
+		waitskip.fail = 0;
+	}
+	waitskip.rem = rem;
+	waitskip.flag = CPU_EFLAG;
+	waitskip.ov = CPU_OV;
+	memcpy(waitskip.reg, CPU_STATSAVE.cpu_regs.reg, sizeof(waitskip.reg));
+}
+
+/* JMPSHORT for conditional jumps */
+#define	JCCSHORT(clock) \
+do { \
+	UINT32 __end = CPU_EIP + 1; \
+	JMPSHORT(clock); \
+	if (((UINT32)(__end - CPU_EIP - 4) < 40) && (CPU_EIP != waitskip_busy)) { \
+		wait_skip(__end); \
+	} \
+} while (/*CONSTCOND*/ 0)
+#else
+#define	JCCSHORT(clock)	JMPSHORT(clock)
+#endif	/* !IA32_NO_WAITSKIP */
+
 #if defined(ENABLE_TRAP)
 #include "inttrap.h"
 #endif
@@ -223,7 +490,7 @@ JO_Jb(void)
 	if (CC_NO) {
 		JMPNOP(2, 1);
 	} else {
-		JMPSHORT(7);
+		JCCSHORT(7);
 	}
 }
 
@@ -257,7 +524,7 @@ JNO_Jb(void)
 	if (CC_O) {
 		JMPNOP(2, 1);
 	} else {
-		JMPSHORT(7);
+		JCCSHORT(7);
 	}
 }
 
@@ -291,7 +558,7 @@ JC_Jb(void)
 	if (CC_NC) {
 		JMPNOP(2, 1);
 	} else {
-		JMPSHORT(7);
+		JCCSHORT(7);
 	}
 }
 
@@ -325,7 +592,7 @@ JNC_Jb(void)
 	if (CC_C) {
 		JMPNOP(2, 1);
 	} else {
-		JMPSHORT(7);
+		JCCSHORT(7);
 	}
 }
 void
@@ -357,7 +624,7 @@ JZ_Jb(void)
 	if (CC_NZ) {
 		JMPNOP(2, 1);
 	} else {
-		JMPSHORT(7);
+		JCCSHORT(7);
 	}
 }
 
@@ -391,7 +658,7 @@ JNZ_Jb(void)
 	if (CC_Z) {
 		JMPNOP(2, 1);
 	} else {
-		JMPSHORT(7);
+		JCCSHORT(7);
 	}
 }
 
@@ -425,7 +692,7 @@ JNA_Jb(void)
 	if (CC_A) {
 		JMPNOP(2, 1);
 	} else {
-		JMPSHORT(7);
+		JCCSHORT(7);
 	}
 }
 
@@ -459,7 +726,7 @@ JA_Jb(void)
 	if (CC_NA) {
 		JMPNOP(2, 1);
 	} else {
-		JMPSHORT(7);
+		JCCSHORT(7);
 	}
 }
 
@@ -493,7 +760,7 @@ JS_Jb(void)
 	if (CC_NS) {
 		JMPNOP(2, 1);
 	} else {
-		JMPSHORT(7);
+		JCCSHORT(7);
 	}
 }
 
@@ -527,7 +794,7 @@ JNS_Jb(void)
 	if (CC_S) {
 		JMPNOP(2, 1);
 	} else {
-		JMPSHORT(7);
+		JCCSHORT(7);
 	}
 }
 
@@ -561,7 +828,7 @@ JP_Jb(void)
 	if (CC_NP) {
 		JMPNOP(2, 1);
 	} else {
-		JMPSHORT(7);
+		JCCSHORT(7);
 	}
 }
 
@@ -595,7 +862,7 @@ JNP_Jb(void)
 	if (CC_P) {
 		JMPNOP(2, 1);
 	} else {
-		JMPSHORT(7);
+		JCCSHORT(7);
 	}
 }
 
@@ -629,7 +896,7 @@ JL_Jb(void)
 	if (CC_NL) {
 		JMPNOP(2, 1);
 	} else {
-		JMPSHORT(7);
+		JCCSHORT(7);
 	}
 }
 
@@ -663,7 +930,7 @@ JNL_Jb(void)
 	if (CC_L) {
 		JMPNOP(2, 1);
 	} else {
-		JMPSHORT(7);
+		JCCSHORT(7);
 	}
 }
 
@@ -697,7 +964,7 @@ JLE_Jb(void)
 	if (CC_NLE) {
 		JMPNOP(2, 1);
 	} else {
-		JMPSHORT(7);
+		JCCSHORT(7);
 	}
 }
 
@@ -731,7 +998,7 @@ JNLE_Jb(void)
 	if (CC_LE) {
 		JMPNOP(2, 1);
 	} else {
-		JMPSHORT(7);
+		JCCSHORT(7);
 	}
 }
 
