@@ -176,7 +176,7 @@ const OEMCHAR	*ext;
 	}
 	ext = file_getext(fname);
 	iftype = sxsi->drv & SXSIDRV_IFMASK;
-	if ((iftype == SXSIDRV_SASI) && (!file_cmpname(ext, str_thd))) {
+	if ((iftype == SXSIDRV_SASI) && (!milstr_cmp(ext, str_thd))) {
 		THDHDR thd;						// T98 HDD (IDE)
 		if (file_read(fh, &thd, sizeof(thd)) != sizeof(thd)) {
 			goto sxsiope_err2;
@@ -188,7 +188,7 @@ const OEMCHAR	*ext;
 		size = 256;
 		totals = cylinders * sectors * surfaces;
 	}
-	else if ((iftype == SXSIDRV_SASI) && (!file_cmpname(ext, str_nhd))) {
+	else if ((iftype == SXSIDRV_SASI) && (!milstr_cmp(ext, str_nhd))) {
 		NHDHDR nhd;						// T98Next HDD (IDE)
 		if ((file_read(fh, &nhd, sizeof(nhd)) != sizeof(nhd)) ||
 			(memcmp(nhd.sig, sig_nhd, 15))) {
@@ -201,7 +201,7 @@ const OEMCHAR	*ext;
 		size = LOADINTELWORD(nhd.sectorsize);
 		totals = cylinders * sectors * surfaces;
 	}
-	else if ((iftype == SXSIDRV_SASI) && (!file_cmpname(ext, str_hdi))) {
+	else if ((iftype == SXSIDRV_SASI) && (!milstr_cmp(ext, str_hdi))) {
 		HDIHDR hdi;						// ANEX86 HDD (SASI) thanx Mamiya
 		if (file_read(fh, &hdi, sizeof(hdi)) != sizeof(hdi)) {
 			goto sxsiope_err2;
@@ -213,7 +213,7 @@ const OEMCHAR	*ext;
 		size = LOADINTELDWORD(hdi.sectorsize);
 		totals = cylinders * sectors * surfaces;
 	}
-	else if ((iftype == SXSIDRV_SCSI) && (!file_cmpname(ext, str_hdd))) {
+	else if ((iftype == SXSIDRV_SCSI) && (!milstr_cmp(ext, str_hdd))) {
 		VHDHDR vhd;						// Virtual98 HDD (SCSI)
 		if ((file_read(fh, &vhd, sizeof(vhd)) != sizeof(vhd)) ||
 			(memcmp(vhd.sig, sig_vhd, 5))) {

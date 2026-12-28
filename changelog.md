@@ -4,16 +4,26 @@ np2nw is a fork of [np2pi](https://github.com/irori/np2pi) (Neko Project II for 
 
 Newest entries first. Speeds are emulated frames per second ("fps") in the built-in benchmark mode. A real PC-98 runs at 56.4 fps, so anything above that has headroom. Speeds are medians of several runs, alternating between the builds being compared.
 
-## Two builds
+## Three builds
 
 | Binary | Makefile | CPU core | Notes |
 |---|---|---|---|
 | `np2-286` | `sdl/makefile.rpi` | i286a: hand-written ARM assembly | Fastest, but no 386 instructions or 386 memory managers |
 | `np2-386` | `sdl/makefile.rpi386` (file list in `sdl/sources-386.txt`) | i386c: C | Needed by games that use 32-bit code. Built without PIE and with profile-guided optimisation (PGO) |
+| `np2-9821` | `sdl/makefile.rpi386 PC9821=1` | the same | Adds PC-9821 graphics (256 colours) |
 
-The two builds share the ARM-assembly drawing and sound code (FM/PSG synthesis, screen drawing, `makegrph`).
+The builds share the ARM-assembly drawing and sound code (FM/PSG synthesis, screen drawing, `makegrph`).
 
 ---
+
+## 2026-12-28: Hard disk images on the command line, new README
+
+- **`np2-386 game.hdi` works now.** The README promised it, but the file was taken for a floppy. Names ending in `.hdi`, `.thd` or `.nhd` become hard disk 1 and 2. A third one is an error.
+- **For this session only,** like a CD: if np2 writes `np2.cfg`, the old `HDD1FILE=` and `HDD2FILE=` are kept, unless the menu changed the hard disk.
+- **Capital letters:** `GAME.HDI` was refused, also from `np2.cfg` and the menu, because the ending was compared exactly.
+- **README:** rewritten. It covers `np2-9821`, cross-building the 286 version, the settings most games need, and what was added since the first release.
+- **Profiles:** `np2.c` and `sxsihdd.c` changed. When building with older PGO profiles, delete `np2.gcda` and `sxsihdd.gcda` first, or train again. Neither file matters for speed.
+- **Tests (x86):** Touhou 5, Rance 4.1, EVO, Brandish 2 and two floppy games give the same pictures, CS:IP and disk images as before, and the same again when the hard disk comes from the command line. For ARM, only `np2.o` and `sxsihdd.o` change. Not run on the NetWalker yet.
 
 ## 2026-12-27: 386: wait loops are skipped
 
@@ -217,7 +227,7 @@ A review of all changes since the direct KMS display, and of older parts that to
 
 ---
 
-## 2026-12-03: PC-9821 256-colour build (experiment, not released)
+## 2026-12-03: PC-9821 256-colour build (first released as tag `nw-9821-1`)
 
 `make -f makefile.rpi386 PC9821=1` builds `np2-9821`. Without the option, all object files of the 286 and 386 builds are byte-identical to before.
 

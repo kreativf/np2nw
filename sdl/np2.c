@@ -53,9 +53,10 @@ static	char		datadir[MAX_PATH] = "./";
 
 static void usage(const char *progname) {
 
-	printf("Usage: %s [options] [CD] [FDD1 [FDD2 [FDD3 [FDD4]]]]\n", progname);
+	printf("Usage: %s [options] [HDD1 [HDD2]] [CD] [FDD1 [FDD2 [FDD3 [FDD4]]]]\n", progname);
 	printf("\t--help   [-h]       : print this message\n");
 	printf("\t--cd FILE           : CD image (iso/cue/bin)\n");
+	printf("\tHDDn: hard disk image ending in .hdi, .thd or .nhd, for this session\n");
 	printf("\tCD: CD image ending in .iso or .cue\n");
 	printf("\tFDDn: floppy image (d88/fdi/hdm/xdf/...) inserted at start\n");
 }
@@ -473,6 +474,59 @@ static void bench_run(UINT frames) {
 	fflush(stdout);
 }
 
+// ---- hard disks from the command line: for this session only, like a CD
+
+static	const char	*hddarg[2] = {NULL, NULL};
+static	char		hddcfg[2][MAX_PATH];		// what np2.cfg says
+
+static BOOL ishddimage(const char *path) {
+
+const char	*ext;
+
+	ext = file_getext(path);
+	return((!milstr_cmp(ext, str_hdi)) || (!milstr_cmp(ext, str_thd)) ||
+			(!milstr_cmp(ext, str_nhd)));
+}
+
+static void hddarg_set(void) {
+
+	int		i;
+
+	for (i=0; i<2; i++) {
+		if (hddarg[i]) {
+			file_cpyname(hddcfg[i], np2cfg.sasihdd[i], sizeof(hddcfg[i]));
+			file_cpyname(np2cfg.sasihdd[i], hddarg[i], sizeof(np2cfg.sasihdd[i]));
+		}
+	}
+}
+
+static BOOL hddready(const char *path) {
+
+const OEMCHAR	*fname;
+	REG8		drv;
+
+	for (drv=0; drv<2; drv++) {			// a bad first image leaves its drive to the second
+		fname = sxsi_getfilename(drv);
+		if ((fname) && (!strcmp(fname, path))) {
+			return(TRUE);
+		}
+	}
+	return(FALSE);
+}
+
+// before np2.cfg is written: keep its own entry, unless the menu changed it
+static void hddarg_restore(void) {
+
+	int		i;
+
+	for (i=0; i<2; i++) {
+		if ((hddarg[i]) && (!strcmp(np2cfg.sasihdd[i], hddarg[i]))) {
+			file_cpyname(np2cfg.sasihdd[i], hddcfg[i], sizeof(np2cfg.sasihdd[i]));
+		}
+	}
+}
+
+
 int SDL_main(int argc, char **argv) {
 
 	int		pos;
@@ -481,6 +535,7 @@ int SDL_main(int argc, char **argv) {
 	/* NetWalker: floppy images from the command line (like the Win32 port) */
 	const char	*fddarg[4] = {NULL, NULL, NULL, NULL};
 	int		nfdd = 0;
+	int		nhdd = 0;
 
 	pos = 1;
 	while(pos < argc) {
@@ -499,6 +554,13 @@ int SDL_main(int argc, char **argv) {
 			diskdrv_readycd(p);
 		}
 #endif
+		else if ((p[0] != '-') && (ishddimage(p))) {
+			if (nhdd >= 2) {
+				printf("too many hard disk images: %s\n", p);
+				goto np2main_err1;
+			}
+			hddarg[nhdd++] = p;
+		}
 		else if ((p[0] != '-') && (nfdd < 4)) {
 			fddarg[nfdd++] = p;
 		}
@@ -511,6 +573,7 @@ int SDL_main(int argc, char **argv) {
 	dosio_init();
 	file_setcd(datadir);
 	initload();
+	hddarg_set();
 
 	TRACEINIT();
 
@@ -551,6 +614,9 @@ int SDL_main(int argc, char **argv) {
 		}
 	}
 
+	for (id=0; id<nhdd; id++) {
+		printf("HDD%d: %s (%s)\n", id + 1, hddarg[id], hddready(hddarg[id]) ? "ready" : "cannot be used");
+	}
 #if defined(SUPPORT_IDEIO)
 	if (diskdrv_getcd()[0]) {
 		printf("CD: %s (%s)\n", diskdrv_getcd(),
@@ -639,6 +705,7 @@ int SDL_main(int argc, char **argv) {
 	soundmng_deinitialize();
 
 	if (sys_updates	& (SYS_UPDATECFG | SYS_UPDATEOSCFG)) {
+		hddarg_restore();
 		initsave();
 	}
 
